@@ -89,7 +89,15 @@ The inline script runs before the first paint, so the quote never flashes in."
        (list "en"
 	     
 	     (concat
-	      "<header class = \"site-header\">
+	      ;; The background picture, as an <img> rather than a CSS background:
+	      ;; decoding=\"sync\" makes Firefox decode it before drawing the page, so
+	      ;; it doesn't flash black on every click.  Narrow windows match no
+	      ;; <source> and get a 1-pixel placeholder, so phones never download it.
+	      "<picture class=\"backdrop\">
+                <source media=\"(min-width: 1261px)\" srcset=\"/img/header.jpg\">
+                <img src=\"data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7\" alt=\"\" decoding=\"sync\">
+              </picture>
+              <header class = \"site-header\">
               <div class=\"container\">
                 <div class=\"site-title\">
                   <img class=\"logo\" src=\"/img/tribute.png\" width=\"999\" height=\"249\" alt=\"A tribute to lost friends.\">
