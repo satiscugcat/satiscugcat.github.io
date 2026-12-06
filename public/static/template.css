@@ -155,6 +155,15 @@ body {
     z-index: -1;
     background: #000 url("/img/header.jpg") center / cover no-repeat;
   }
+
+  /* The white edges separate the column from the picture, so they come
+     with it; narrower windows are all column, edge to edge. */
+  #preamble,
+  #content,
+  #postamble {
+    border-left: 0.2rem solid #fff;
+    border-right: 0.2rem solid #fff;
+  }
 }
 
 /* The centre column: logo, nav bar, content and footer */
@@ -167,8 +176,6 @@ body {
   margin-left: auto;
   margin-right: auto;
   background-color: #000;
-  border-left: 0.2rem solid #fff;
-  border-right: 0.2rem solid #fff;
 }
 
 #content {
