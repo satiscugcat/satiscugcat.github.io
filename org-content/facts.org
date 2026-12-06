@@ -1,0 +1,9 @@
+#+title: About the Website
+
+This website has quite a few details informed by personal decisions which I take a degree of pride in. Here I lay them out, because doing so feels cathartic.
+
++ The Banner - I made the banner myself over a day in GIMP. The creatures are [[https://rainworld.miraheze.org/wiki/Slugcat][slugcats]] and a [[https://rainworld.miraheze.org/wiki/Lantern_Mouse][lantern mouse]] from Rainworld. The lambda in the middle is based off of the one from [[https://en.wikipedia.org/wiki/Half-Life_(video_game)][Half-Life]]. The quote that appears below the banner is randomly selected from a curated selection. Currently this selection is small, I hope to make it bigger. In designing the banner I took great inspiration from the website of my dear departed friend [[https://caltrop.dev/][Sarah]]. It is also a homage to Alice, who is no longer in this world, but has no trace on the internet to which I can simply link to.
++ The Background - The background art is the [[https://www.reddit.com/r/wimmelbilder/comments/g3s2eu/thought_cabinet_from_disco_elysium_by_anton_vill/][Thought Cabinet]] from Disco Elysium. Another wonderful game that I would recommend to anyone.
++ Generation of the Site - The site is currently generated statically via EMACS and Org-mode. This allows me the benefit of using static site generators (writing content down in easily understandable files, having formatting taken care of for you), while still allowing me a great degree of customisability relatively easily. Currently, I am quite happy with the arrangement.
+
+This website is still very much a work in progress, but I cannot
