@@ -136,6 +136,10 @@ nav.js calls its `siteQuote' again to pick a new one after each page change."
 	     :with-latex t
 	     :with-emphasize t
 	     :with-title nil
+	     ;; No title heading, so a page's top-level (*) heading is its <h1>
+	     ;; (Org starts at <h2>, leaving <h1> to the title).  One * heading
+	     ;; per page keeps it to one <h1>, as accessibility guidelines ask.
+	     :html-toplevel-hlevel 1
 	     :with-toc nil
 	     :section-numbers nil
 	     :time-stamp-file nil)))

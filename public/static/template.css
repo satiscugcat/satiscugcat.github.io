@@ -286,25 +286,35 @@ h6 {
   color: #fff;
 }
 
+/* A page's top-level heading is its <h1> (see :html-toplevel-hlevel in
+   build.el).  Each level keeps the look it had when Org started at <h2>:
+   the browser's default size for one level down. */
 h1 {
   color: #fff;
-  font-size: 1.3rem;
-}
-
-h2 {
-  color: #fff;
+  font-size: 1.5em;
   line-height: 1.2;
 }
 
-h3 {
+h2 {
   /* color: #c792ea; */
+  font-size: 1.17em;
   line-height: 1.1;
   color: #fff;
 }
 
-h4 {
+h3 {
+  font-size: 1em;
   line-height: 1.0;
   color: #fff;
+}
+
+h4 {
+  font-size: 0.83em;
+}
+
+h5,
+h6 {
+  font-size: 0.67em;
 }
 
 a {
@@ -327,9 +337,9 @@ a:focus {
   text-decoration: none;
 }
 
+h1:hover .anchor,
 h2:hover .anchor,
-h3:hover .anchor,
-h4:hover .anchor {
+h3:hover .anchor {
   color: inherit;
 }
 
