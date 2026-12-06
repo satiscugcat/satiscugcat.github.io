@@ -25,16 +25,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
+      # Pinned to match the Emacs the site is previewed with, so the live HTML
+      # (Org's export) is the same as the local build.  Bump it with Emacs.
       - name: Install Emacs
-        run: sudo apt-get update && sudo apt-get install --yes emacs-nox
+        uses: purcell/setup-emacs@v8.0
+        with:
+          version: '31.1'
 
       - name: Build the site
         run: ./build.sh
 
       - name: Upload public/
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: public
 
@@ -48,4 +52,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
