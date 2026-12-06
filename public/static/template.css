@@ -1,0 +1,620 @@
+@import url('https://fonts.cdnfonts.com/css/jetbrains-mono-2');  /* for pre, code, kbd */
+
+/* Browsers that support it (Chrome, Safari; not Firefox as of 161) fade between
+   pages instead of flashing; the header is named so it stays put. */
+@view-transition {
+  navigation: auto;
+}
+.site-header {
+  view-transition-name: site-header;
+}
+/*
+ * Globals
+ */
+@font-face{
+    font-family: Adwaita;
+    src: url('/static/AdwaitaMono-Regular.ttf');
+    font-weight: normal;
+    font-style: normal;
+}
+::root {
+  box-sizing: border-box;
+}
+
+html {
+  font-size: 16px;
+}
+
+@media screen and (max-width: 767px) {
+  html {
+    font-size: 16px;
+  }
+
+  .logo {
+    /* max-width: 1920px; */
+  }
+
+  .row .column:not(:last-child) {
+    margin-bottom: 1rem;
+  }
+
+  .video {
+    width: 100%;
+  }
+
+  .list-form {
+    width: 90%;
+  }
+
+  .newsletter-text {
+    font-size: 0.42em;
+  }
+
+  blockquote {
+    margin: 1rem 0rem;
+  }
+}
+
+/* sm */
+@media screen and (min-width: 768px) {
+  html {
+    font-size: 16px;
+  }
+
+  .logo {
+    /* max-width: 200px; */
+  }
+
+  .row {
+    display: flex;
+    flex-direction: row;
+    padding: 0;
+    width: 100%;
+  }
+
+  .row .column {
+    display: block;
+    flex: 1 1 auto;
+    max-width: 100%;
+    width: 100%;
+  }
+
+  .row .column:not(:last-child) {
+    margin-right: 10px;
+  }
+
+  .align-right {
+    text-align: right;
+  }
+
+  .video {
+    width: 70%;
+  }
+
+  .list-form {
+    width: 60%;
+  }
+
+  .newsletter-text {
+    font-size: 0.9em;
+  }
+
+  blockquote {
+    margin: 1rem 2rem;
+  }
+}
+
+/* md */
+@media screen and (min-width: 992px) {
+  html {
+    font-size: 18px;
+  }
+
+  .logo {
+    /* max-width: 1920px; */
+  }
+
+  blockquote {
+    margin: 1rem 4rem;
+  }
+}
+
+/* lg */
+@media screen and (min-width: 2560px) {
+  html {
+    font-size: 18px;
+  }
+}
+.site-header {
+  font-weight: bold;
+}
+
+body {
+  margin: 0;
+  line-height: 1.5;
+  color: #bdbdbd;
+  background-color: #000000;
+  /* stack header, content, footer as one column that fills the window */
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+/* The picture sits on a layer pinned to the window, so it stays still
+   while the normal page scrollbar moves the column. (A fixed layer works
+   on iOS, where background-attachment: fixed is ignored.)
+   Only on windows wide enough to show it beside the column (70rem × 18px =
+   1260px); narrower ones are all column, and browsers skip downloading the
+   image when this query doesn't match.  px, not rem: rem in a media query
+   means the browser default (16px), not this page's 18px. */
+@media screen and (min-width: 1280px) {
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: #000 url("/img/header.jpg") center / cover no-repeat;
+  }
+}
+
+/* The centre column: logo, nav bar, content and footer */
+#preamble,
+#content,
+#postamble {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 70rem;     /* ~2/3 of a 1920px screen at 18px; the text inside stays 80 chars */
+  margin-left: auto;
+  margin-right: auto;
+  background-color: #000;
+  border-left: 0.2rem solid #fff;
+  border-right: 0.2rem solid #fff;
+}
+
+#content {
+  flex: 1;              /* stretch so the column reaches the bottom of the window */
+  padding: 0 1.5rem;
+}
+
+/* Keep each line of text at 80 chars (80 × 0.6em for Adwaita Mono), centred
+   in the wider column; whatever is left over becomes padding on both sides. */
+#content > * {
+  max-width: 48rem;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+p {
+  font-family: "Adwaita", regular;
+  margin-top: 0;
+  margin-bottom: 1rem;
+}
+
+li {
+  font-family: "Adwaita", regular;
+  margin-top: 0;
+
+}
+
+b {
+  font-family: "Adwaita", regular;
+  font-weight: 700;
+}
+
+blockquote {
+  background-color: #232635;
+  font-style: italic;
+  border: 1px solid;
+  border-radius: 4px;
+  border-image: linear-gradient(45deg, #f78c6c, rgb(250,224,66)) 1;
+  padding: 1.4rem 1.4rem 0.4rem 1.4rem;
+}
+
+blockquote p {
+  margin-bottom: 0.6rem;
+}
+
+dt {
+  font-weight: bold;
+}
+
+dd {
+  border-left: 3px solid #89aaeb;
+  margin: 10px 40px;
+  padding-left: 10px;
+}
+
+.container {
+  margin-right: auto;
+  margin-left: auto;
+  padding-right: 0.75rem;
+  padding-left: 0.75rem;
+}
+
+.nav {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.subnav {
+  background-color: #ffffff;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 2rem;
+  margin-bottom: 2rem;
+  font-weight: bold;
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+  border-top: 0.05rem solid #000000;
+  border-bottom: 0.05rem solid #000000;
+}
+
+.subnav a {  /* margin-top: 2rem; */
+  /* margin-bottom: 2rem; */
+
+  margin-left: 0.5rem;
+  margin-right: 0.5rem;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: "Adwaita", regular;
+  font-weight: 600;
+  line-height: 1.3;
+  margin-top: 1.3rem;
+  margin-bottom: 0.5rem;
+  color: #fff;
+}
+
+h1 {
+  color: #fff;
+  font-size: 1.3rem;
+}
+
+h2 {
+  color: #fff;
+  line-height: 1.2;
+}
+
+h3 {
+  /* color: #c792ea; */
+  line-height: 1.1;
+  color: #fff;
+}
+
+h4 {
+  line-height: 1.0;
+  color: #fff;
+}
+
+a {
+  color: #fff;
+}
+
+a:hover,
+a:focus {
+  color: #fff;
+}
+
+.anchor {
+  color: #292d3e;
+  float: left;
+  padding-right: 4px;
+  margin-left: -23px;
+}
+
+.anchor:hover {
+  text-decoration: none;
+}
+
+h2:hover .anchor,
+h3:hover .anchor,
+h4:hover .anchor {
+  color: inherit;
+}
+
+kbd {
+  font-family: "JetBrains Mono", monospace;
+  font-weight: 200;
+}
+
+pre {
+  background-color: #232635;
+  padding: 1em;
+  overflow-x: scroll;
+}
+
+code {
+  color: #c3e88d;
+}
+
+pre, code {
+  font-size: 0.75em;
+  font-family: "JetBrains Mono", monospace;
+}
+
+strong {
+  font-weight: 700;
+}
+
+.container {
+  max-width: 45rem;
+}
+
+.content {
+  margin-top:
+}
+
+.site-masthead {
+  margin-bottom: 0.5rem;
+  background-color: #000;
+  border-top: 0.2rem solid #fff;
+  border-bottom: 0.2rem solid #fff;
+  -webkit-box-shadow: inset 0 -0.1rem 0.25rem rgba(0, 0, 0, 0.1);
+  box-shadow: inset 0 -0.1rem 0.25rem rgba(0, 0, 0, 0.1);
+}
+
+.logo {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  padding-top: 1rem;
+  padding-bottom: 0.5rem;
+  margin-left: auto;
+  margin-right: auto;
+  text-align: center;
+}
+
+/* The random quote under the logo (list in quotes.org, picked in build.el) */
+.site-quote {
+  margin: 0.5rem auto 1.25rem;
+  text-align: center;
+  font-family: "Adwaita", monospace;
+  font-weight: normal;        /* the header is bold */
+}
+
+.site-quote-text {
+  margin: 0;
+  color: #fff;
+}
+
+.site-quote-author {
+  margin-top: 0.25rem;
+  font-size: 0.85rem;
+  color: #8a8a8a;
+}
+
+/* Nav links */
+.nav-link {
+  position: relative;
+  padding: 0rem;
+  font-size: 1.1rem;
+  margin: 0.4rem 0.8rem 0.4rem 0rem;
+  font-family: "Adwaita", regular; 
+  font-weight: bold;
+  color: #f2a407;
+}
+.nav-link:hover,
+.nav-link:focus {
+  color: #f2ee07;
+  background-color: transparent;
+}
+
+/* Active state gets a caret at the bottom */
+.nav-link.active {
+  color: #fff;
+  font-weight: bolder;
+}
+
+.nav-icon {
+  float: right;
+}
+
+.nav-icons {
+  width: auto;
+}
+
+/*
+ * Blog name and description
+ */
+
+
+
+.site-title {
+  margin-bottom: 0rem;
+  font-size: 2rem;
+  font-weight: bold;
+  color: #82aaff;
+}
+.site-description {
+  font-size: 1.5rem;
+  color: #999;
+}
+
+@media (max-width: 40em) {
+  .site-description {
+    margin-bottom: 1rem;
+  }
+}
+
+/*
+ * Site pages
+ */
+
+.site-post {
+  margin-bottom: 2rem;
+}
+
+.site-post-title {
+  font-size: 2.2rem;
+}
+
+.site-post-meta {
+  color: #AAA;
+}
+
+.site-post-tags {
+  margin-top: 3rem;
+  margin-bottom: 1.25rem;
+  font-size: 1.1rem;
+  color: #999;
+}
+
+/*
+ * Footer
+ */
+
+.site-footer {
+  padding: 1.3rem 0;
+  margin-top: 1rem;
+  color: #cdddeb;
+  font-size: 0.8rem;
+  background-color: #232635;
+  border-top: 0.05rem solid #c3e88d;
+}
+
+.site-footer p:last-child {
+  margin-bottom: 0;
+}
+
+.site-footer-right {
+  text-align: right;
+}
+
+.site-footer-line {
+ margin-bottom: 0.4rem;
+}
+
+.video {
+  position: relative;
+  overflow: hidden;
+  margin-left: auto;
+  margin-right: auto;
+  text-align: center;
+}
+
+.center {
+  display: block;
+  margin-left: auto;
+  margin-right: auto;
+  text-align: center;
+}
+
+.bold {
+  font-weight: bold;
+}
+
+hr {
+  border-bottom: 0.05rem solid #c3e88d;
+}
+
+.video::after {
+  display: block;
+  content: "";
+  padding-top: 56.25%;
+}
+
+.video iframe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.cta {
+  width: 80%;
+  padding: 1rem;
+  margin-top: 1rem;
+  margin-bottom: 1rem;
+  border: 1px solid #f78c6c;
+  border-radius: 4px;
+  background-color: #232635;
+}
+
+.cta p {
+  margin: 5px;
+}
+
+.stream-time {
+  width: 80%;
+  padding: 1rem;
+  margin-top: 1rem;
+  margin-bottom: 1rem;
+  border: 1px solid #c792ea;
+  border-radius: 4px;
+  background-color: #232635;
+}
+
+.list-form {
+  font-size: 0.8rem;
+  padding: 1rem;
+  margin-bottom: 1rem;
+  border: 1px solid #c3e88d;
+  border-radius: 4px;
+  background-color: #232635;
+}
+
+.list-form-title {
+  font-weight: 600;
+  font-size: 1.1rem;
+  margin-bottom: 0.5rem;
+  color: #c3e88d;
+}
+
+.list-form-label {
+  margin-top: 0.8rem;
+  font-weight: bold;
+}
+
+.list-form input[type="text"] {
+  width: 100%;
+  padding: 7px 7px;
+  margin: 8px 0;
+  box-sizing: border-box;
+  border: 1px solid #c3e88d;
+  border-radius: 4px;
+  background-color: #232635;
+  color: #eeffff;
+}
+
+.list-form input[type="submit"] {
+  width: 50%;
+  padding: 10px 10px;
+  margin: 8px 0;
+  box-sizing: border-box;
+  border: 1px solid #89aaeb;
+  border-radius: 4px;
+  background-color: #89aaeb;
+  color: #232635;
+}
+
+.newsletter-text {
+}
+
+.register-button {
+  width: 60%;
+  padding: 10px 10px;
+  border: 1px solid #89aaeb;
+  border-radius: 4px;
+  background-color: #89aaeb;
+  color: #232635;
+}
+
+a:hover.register-button,
+a:focus.register-button {
+  color: #232635;
+}
+
+#postamble {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}

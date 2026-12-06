@@ -1,0 +1,51 @@
+# Build the site with Emacs (like lambda-iitgn.github.io) and deploy public/
+# to GitHub Pages. Pages is set to deploy from GitHub Actions, so the build is
+# handed straight to Pages instead of being pushed to a gh-pages branch.
+name: Publish to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+  # Allows running it by hand from the Actions tab
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# One deployment at a time; a newer push waits for the running one to finish.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Install Emacs
+        run: sudo apt-get update && sudo apt-get install --yes emacs-nox
+
+      - name: Build the site
+        run: ./build.sh
+
+      - name: Upload public/
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+
+  deploy:
+    # Only runs if the build succeeded, so a broken build leaves the live site alone.
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
