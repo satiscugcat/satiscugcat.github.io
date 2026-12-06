@@ -1,5 +1,5 @@
 #+title: About the Website
-
+* Some Facts About the Website
 This website has quite a few details informed by personal decisions which I take a degree of pride in. Here I lay them out, because doing so feels cathartic.
 
 + The Banner - I made the banner myself over a day in GIMP. The creatures are [[https://rainworld.miraheze.org/wiki/Slugcat][slugcats]] and a [[https://rainworld.miraheze.org/wiki/Lantern_Mouse][lantern mouse]] from Rainworld. The lambda in the middle is based off of the one from [[https://en.wikipedia.org/wiki/Half-Life_(video_game)][Half-Life]]. The quote that appears below the banner is randomly selected from a curated selection. Currently this selection is small, I hope to make it bigger. In designing the banner I took great inspiration from the website of my dear departed friend [[https://caltrop.dev/][Sarah]]. It is also a homage to Alice, who is no longer in this world, but has no trace on the internet to which I can simply link to.
