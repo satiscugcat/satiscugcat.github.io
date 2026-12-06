@@ -6,4 +6,4 @@ This website has quite a few details informed by personal decisions which I take
 + The Background - The background art is the [[https://www.reddit.com/r/wimmelbilder/comments/g3s2eu/thought_cabinet_from_disco_elysium_by_anton_vill/][Thought Cabinet]] from Disco Elysium. Another wonderful game that I would recommend to anyone.
 + Generation of the Site - The site is currently generated statically via EMACS and Org-mode. This allows me the benefit of using static site generators (writing content down in easily understandable files, having formatting taken care of for you), while still allowing me a great degree of customisability relatively easily. Currently, I am quite happy with the arrangement.
 
-This website is still very much a work in progress, but I cannot
+This website is still very much a work in progress, more stuff will be added to this page (maybe) as the work continues.
