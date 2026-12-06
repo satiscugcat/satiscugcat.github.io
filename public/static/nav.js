@@ -73,7 +73,10 @@
       (/\.html$/.test(url.pathname) || /\/$/.test(url.pathname));
   }
 
-  function go(url, push, scrollY) {
+  // how: "push" for a click on a link to another page, "replace" for a click
+  // on a link to the page on screen (like the browser, which reloads it then
+  // without adding to the history), "pop" for Back/Forward.
+  function go(url, how, scrollY) {
     var ticket = ++latest;
     var page = fetch(url.href).then(function (res) {
       if (!res.ok || !/html/.test(res.headers.get("Content-Type") || "")) throw 0;
@@ -91,9 +94,11 @@
 
         // Change the address first, so the new column's relative links and
         // images resolve against it.
-        if (push) {
+        if (how === "push") {
           history.replaceState({ y: window.scrollY }, "");
           history.pushState({ y: 0 }, "", url.href);
+        } else if (how === "replace") {
+          history.replaceState({ y: 0 }, "", url.href);
         }
         var oldContent = document.getElementById("content");
         if (window.MathJax && MathJax.typesetClear) MathJax.typesetClear([oldContent]);
@@ -132,13 +137,12 @@
     // A link to a spot on this same page: let the browser just scroll.
     if (url.pathname === location.pathname && url.search === location.search && url.hash) return;
     e.preventDefault();
-    if (url.href === location.href) return;
-    go(url, true, 0);
+    go(url, url.href === location.href ? "replace" : "push", 0);
   });
 
   window.addEventListener("popstate", function (e) {
     // Back/Forward between spots on the same page: the browser handles it.
     if (location.pathname + location.search === shown) return;
-    go(new URL(location.href), false, e.state && e.state.y);
+    go(new URL(location.href), "pop", e.state && e.state.y);
   });
 })();
