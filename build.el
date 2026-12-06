@@ -54,7 +54,8 @@ inside comments or blocks, are not quotes."
 
 (defun site-quote-html ()
   "Header markup that shows one of `site-quotes' at random, chosen as the page loads.
-The inline script runs before the first paint, so the quote never flashes in."
+The inline script runs before the first paint, so the quote never flashes in;
+nav.js calls its `siteQuote' again to pick a new one after each page change."
   (let ((json (json-serialize (site-quotes))))
     ;; `</' could end the <script> early; `%' is special to
     ;; `org-html-preamble-format', which goes through `format-spec'.
@@ -70,9 +71,13 @@ The inline script runs before the first paint, so the quote never flashes in."
                     var quotes = " json ";
                     var box = document.getElementById(\"site-quote\");
                     if (!quotes.length) { box.remove(); return; }
-                    var q = quotes[Math.floor(Math.random() * quotes.length)];
-                    box.querySelector(\".site-quote-text\").innerHTML = q[0];
-                    if (q[1]) box.querySelector(\".site-quote-author\").innerHTML = \"— \" + q[1];
+                    // Also called by nav.js after each in-place page change.
+                    window.siteQuote = function () {
+                      var q = quotes[Math.floor(Math.random() * quotes.length)];
+                      box.querySelector(\".site-quote-text\").innerHTML = q[0];
+                      box.querySelector(\".site-quote-author\").innerHTML = q[1] ? \"— \" + q[1] : \"\";
+                    };
+                    window.siteQuote();
                   })();
                 </script>")))
 
@@ -83,7 +88,8 @@ The inline script runs before the first paint, so the quote never flashes in."
       <meta name=\"darkreader-lock\">
       <link rel=\"preload\" href=\"/static/AdwaitaMono-Regular.ttf\" as=\"font\" type=\"font/ttf\" crossorigin>
       <link rel=\"icon\" type=\"image/x-icon\" href=\"/favicon.ico\">
-      <link rel=\"stylesheet\" href=\"/static/template.css\" />"
+      <link rel=\"stylesheet\" href=\"/static/template.css\" />
+      <script src=\"/static/nav.js\" defer></script>"
       org-html-preamble-format
       (list
        (list "en"
