@@ -103,7 +103,7 @@ The inline script runs before the first paint, so the quote never flashes in."
                   <nav class=\"nav\">
                     <a class=\"nav-link\" href=\"/\">Home</a>
                     <a class=\"nav-link\" href=\"/blog.html\">Blog</a>
-                    <a class=\"nav-link\" href=\"/facts.html\">About the Website</a>
+                    <a class=\"nav-link\" href=\"/facts.html\">About</a>
                   </nav>
                 </div>
               </div>
