@@ -363,6 +363,18 @@ pre, code {
   font-family: "JetBrains Mono", monospace;
 }
 
+/* Syntax highlighting, from Org's src blocks and src_lang{...} inline code
+   (build.el has htmlize write these classes). */
+code.src { color: #c3e88d; }
+.org-keyword       { color: #c792ea; }
+.org-type          { color: #ffcb6b; }
+.org-variable-name { color: #f07178; }
+.org-function-name { color: #82aaff; }
+.org-constant      { color: #f78c6c; }
+.org-builtin       { color: #89ddff; }
+.org-string        { color: #c3e88d; }
+.org-comment, .org-comment-delimiter { color: #697098; font-style: italic; }
+
 strong {
   font-weight: 700;
 }

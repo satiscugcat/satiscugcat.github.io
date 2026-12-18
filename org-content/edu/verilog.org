@@ -1,0 +1,76 @@
+#+title: Let's Write SystemVerilog Programs!
+#+PROPERTY: header-args:verilog :exports code
+#+OPTIONS: ^:{}
+* Let's Write SystemVerilog Programs!
+** What is SystemVerilog? Why are We Learning It?
+   SystemVerilog is a hardware descriptor language (HDL) developed in the 2000s. In the same way that programming languages (generally speaking) are tools enabling one to write specifications for the generation of /interpreted (machine) code/, hardware description languages are tools enabling one to write specifications for the generation of /circuits/. There are many HDLs, but SystemVerilog is /ubiquitous/. It really is hard to understate just how widely it is used in every relevant industry in existence. In this tutorial, we will attempt to take part in long-standing tradition, by -
+   + writing /deterministic, synchronous, and synthesisable/ hardware using SystemVerilog.
+   + developing a broad framework that lets us /reason/ about the above.
+   + hopefully, developing transferrable skills that may let us reason about hardware design in any other language we happen to use.
+
+   It is important to keep in mind just /what exactly/ our aim is. SystemVerilog is an extremely rich language that enables the construction of a boatload of different kinds of hardware. But as long as we want to just write hardware that is deterministic, synchronous, and synthesisable, we can restrict ourselves to a specific subset of the entirety of SystemVerilog, which will make both learning and reasoning much easier.
+   
+** Introducing SystemVerilog Syntax
+   Generally, useful programming languages can be categorised by how they define 3 important mechanisms:
+   1. the basic objects within the programming language.
+   2. the means of combining/composing the basic objects.
+   3. the means of defining and using abstractions.
+
+*** Basic Objects
+    In a language like C, basic objects might look like differently sized and differently signed integers, and pointers.
+    In a language like Python, basic objects might look like arbitrary size numbers, strings, etc.
+
+    In SystemVerilog, the most basic objects are bits and bit-vectors. For example, the value src_verilog{4'b1000} is
+    a 4-wide bit-vector with the highest bit one.
+    In your designs, you will often want to use /variables/. Just like C, SystemVerilog
+    will ask you to explicitly declare these variables. We use src_verilog{logic} to declare a variable fititng one bit, and we use src_verilog{logic [n-1:0]}
+    to declare a variable fitting multiple bits.
+
+    #+begin_src verilog
+      logic enable;
+      logic [3:0] counter_q, counter_n;
+    #+end_src
+    
+*** Composition
+
+    There are three ways of composing these basic objects:
+    1. In expressions, using pre-defined operators.
+    2. Via continuous assignments.
+    3. Via non-blocking assignments in always-ff blocks.
+
+    #+begin_src verilog
+      assign counter_n = enable ? counter_q + 1 : 0; // continuous assignment, widths of constants inferred!
+      always_ff @(posedge clk) begin
+         counter_q <= counter_n; // non-blocking assignment. blocking assignments exist, but we are
+                                 // not considering them inside our subset.
+      end
+    #+end_src
+*** Abstraction
+
+    The central abstraction is a module. In fact, a SystemVerilog program can be considered
+    to be a collection of modules, with a single designated top level module (like the main function
+    in C).
+
+    #+begin_src verilog
+      module counter(input logic  en,
+      	       input logic  clk,
+      	       output logic counter);
+         logic enable;
+         logic [3:0] counter_q, counter_n;
+         assign enable = en;
+         assign counter_n = enable ? counter_q + 1 : 0;
+         always_ff @(posedge clk) begin
+            counter_q <= counter_n;
+         end
+         assign counter = counter_q;
+      endmodule
+
+      module top(input logic clk); // the top level module can have any name
+         logic [3:0] counter;
+         counter C1(.en(1), .clk(clk) , .counter(counter)) // C1 is the name of the specific instantiation
+      endmodule
+
+    #+end_src
+   
+
+** Reasoning About SystemVerilog Programs

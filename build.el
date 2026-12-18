@@ -81,6 +81,10 @@ nav.js calls its `siteQuote' again to pick a new one after each page change."
                   })();
                 </script>")))
 
+;; Source code gets CSS classes (org-keyword, org-type...) coloured by
+;; template.css: the default, inline styles, has no colours in --batch.
+(setq org-html-htmlize-output-type 'css)
+
 (setq org-html-validation-link nil
       org-html-preamble t
       org-html-head "
