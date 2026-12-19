@@ -34,6 +34,15 @@ jobs:
         with:
           version: '31.1'
 
+      # Diagrams in the pages are drawn by LaTeX (circuitikz), and turned
+      # into SVGs by pdftocairo, as the site is built.
+      - name: Install LaTeX
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            texlive-latex-base texlive-latex-recommended texlive-latex-extra \
+            texlive-pictures texlive-fonts-recommended lmodern poppler-utils
+
       - name: Build the site
         run: ./build.sh
 

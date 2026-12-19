@@ -84,6 +84,39 @@ nav.js calls its `siteQuote' again to pick a new one after each page change."
 ;; Source code gets CSS classes (org-keyword, org-type...) coloured by
 ;; template.css: the default, inline styles, has no colours in --batch.
 (setq org-html-htmlize-output-type 'css)
+;; asm-mode, which colours asm src blocks, takes `;' as the comment marker;
+;; RISC-V (and GNU as generally) uses `#'.
+(setq asm-comment-char ?#)
+
+;; Diagrams: a `latex' src block with `:file NAME.svg :exports results' is
+;; drawn by LaTeX when the page is built, and the page shows the picture.
+;; Each block holds just its picture (usually a circuitikz environment);
+;; the preamble below gives them all the site's look: light lines and
+;; text for the black page, Latin Modern, and \sv{...} for code.
+(require 'ob-latex)
+(setq org-confirm-babel-evaluate nil
+      ;; LaTeX makes a PDF; pdftocairo (poppler) turns it into an SVG,
+      ;; with the text as shapes, so it looks the same without the fonts.
+      org-babel-latex-pdf-svg-process "pdftocairo -svg %f %O"
+      org-babel-latex-preamble
+      (lambda (_)
+        "\\documentclass[border=4pt]{standalone}
+\\usepackage[T1]{fontenc}
+\\usepackage{lmodern}
+\\usepackage{textcomp}
+\\usepackage{circuitikz}
+\\usetikzlibrary{arrows.meta, decorations.markings, decorations.pathreplacing}
+\\definecolor{fg}{HTML}{BDBDBD}
+\\newcommand{\\sv}[1]{\\texttt{#1}}
+% Open pins are filled with the page's colour, not white.
+\\ctikzset{open poles fill=black}
+\\tikzset{every picture/.style={color=fg, line width=0.6pt},
+         % A wire, with an arrowhead halfway along: input pin to output pin.
+         wire/.style={postaction={decorate, decoration={markings,
+             mark=at position 0.5 with {\\arrow{Straight Barb[length=3pt, width=6.5pt]}}}}},
+         brace/.style={decorate, decoration={brace, amplitude=5pt}},
+         caption/.style={font=\\small}}
+"))
 
 (setq org-html-validation-link nil
       org-html-preamble t
@@ -146,7 +179,15 @@ nav.js calls its `siteQuote' again to pick a new one after each page change."
 	     :html-toplevel-hlevel 1
 	     :with-toc nil
 	     :section-numbers nil
-	     :time-stamp-file nil)))
+	     :time-stamp-file nil)
+       ;; The diagrams drawn while publishing the pages above, copied next
+       ;; to them; so this comes second.
+       (list "diagrams"
+	     :recursive t
+	     :base-directory "./org-content"
+	     :base-extension "svg"
+	     :publishing-directory "./public"
+	     :publishing-function 'org-publish-attachment)))
 
 (org-publish-all t)
 

@@ -1,5 +1,3 @@
-@import url('https://fonts.cdnfonts.com/css/jetbrains-mono-2');  /* for pre, code, kbd */
-
 /* Browsers that support it (Chrome, Safari; not Firefox as of 161) fade between
    pages instead of flashing; the header is named so it stays put. */
 @view-transition {
@@ -344,23 +342,78 @@ h3:hover .anchor {
 }
 
 kbd {
-  font-family: "JetBrains Mono", monospace;
-  font-weight: 200;
+  font-family: "Adwaita", monospace;
 }
 
+/* Code blocks look like the rest of the page: black, framed by a white
+   rule (a thinner echo of the column's edges), square, flush with the text.
+   Org's own style (rounded grey box, indented) is overridden here. */
 pre {
-  background-color: #232635;
-  padding: 1em;
-  overflow-x: scroll;
+  position: relative;
+  background-color: #000;
+  border: 0.1rem solid #fff;
+  border-radius: 0;
+  margin: 1.5rem 0 1rem;
+  padding: 1.1rem 1.2rem 0.9rem;
 }
+
+/* The language label sits on the frame, outside the box, so the box
+   can't clip (pre.src, to beat Org's own rule); the code inside scrolls instead. */
+pre.src {
+  overflow: visible;
+}
+
+pre code {
+  display: block;
+  overflow-x: auto;
+}
+
+/* The language, set into the top of the frame.  Org shows it only on hover,
+   and names only some languages. */
+pre.src::before,
+pre.src:hover::before {
+  display: inline;
+  position: absolute;
+  top: -0.75em;
+  left: 1rem;
+  right: auto;
+  margin: 0;
+  padding: 0 0.5em;
+  background-color: #000;
+  color: #fff;
+  font-family: "Adwaita", monospace;
+  font-weight: bold;
+  line-height: 1.5;
+}
+pre.src-verilog::before { content: "SystemVerilog"; }
+pre.src-C::before       { content: "C"; }
+pre.src-asm::before     { content: "Assembly"; }
 
 code {
   color: #c3e88d;
 }
 
+/* The page's own monospace, slightly smaller than the text around it
+   (small enough that a block's line of 90 characters fits the column). */
 pre, code {
-  font-size: 0.75em;
-  font-family: "JetBrains Mono", monospace;
+  font-size: 0.8em;
+  font-family: "Adwaita", monospace;
+  /* Code shows exactly what is typed: no ligatures (Verilog's `<=` as `≤`). */
+  font-variant-ligatures: none;
+}
+
+/* Org puts a <code> inside each <pre>; shrinking both would compound. */
+pre code {
+  font-size: inherit;
+}
+
+/* Diagrams, drawn by LaTeX into a diagrams/ folder (see build.el).  They
+   fill the text column and keep their shape. */
+#content img[src^="diagrams/"] {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: 1rem;
 }
 
 /* Syntax highlighting, from Org's src blocks and src_lang{...} inline code
@@ -373,7 +426,7 @@ code.src { color: #c3e88d; }
 .org-constant      { color: #f78c6c; }
 .org-builtin       { color: #89ddff; }
 .org-string        { color: #c3e88d; }
-.org-comment, .org-comment-delimiter { color: #697098; font-style: italic; }
+.org-comment, .org-comment-delimiter { color: #8a8a8a; font-style: italic; }
 
 strong {
   font-weight: 700;
