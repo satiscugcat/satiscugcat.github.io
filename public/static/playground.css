@@ -286,3 +286,4 @@
 
 /* The hidden attribute wins over the display rules above. */
 .pg-frame [hidden], .pg-workbench [hidden] { display: none !important; }
+.pg-grid-dot { fill: #555; }

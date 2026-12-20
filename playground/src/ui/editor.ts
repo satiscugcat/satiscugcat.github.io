@@ -7,7 +7,7 @@
 //  - "new box" starts a box definition of your own, whose input and output
 //    wires are its ports; "insert box" puts one in the circuit being edited.
 //
-// Drag a part to move it; drag from a pin to another pin to connect them
+// Drag a part to move it (it snaps to the grid; hold Shift to move freely); drag from a pin to another pin to connect them
 // (an output pin to an input pin, one driver per input pin, equal widths).
 // Click to select; Delete removes; double-click a box to edit its definition.
 // "run" executes the circuit, as in "Execution of Circuits".
@@ -52,6 +52,9 @@ const RESERVED = new Set([
   "module", "endmodule", "input", "output", "logic", "assign", "always_ff", "posedge", "begin", "end", "wire", "reg",
 ]);
 const LIMITS = { modules: 30, nodes: 400, edges: 800 };
+/** Grid spacing: parts snap so their left edge and first input pin sit on it. */
+const GRID = 20;
+let gridIds = 0;
 
 function emptyLib(): HandLib {
   return { version: 1, root: "main", modules: [{ name: "main", nodes: [], edges: [], pos: {} }], next: 1 };
@@ -306,6 +309,22 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
     const g = geometry(n);
     return { node: n, x: p.x, y: p.y, w: g.w, h: g.h, pins: g.pins };
   };
+  /** The grid position nearest to `raw` for part `n`: left edge and its first
+   *  pin (an input pin if it has one) on grid points. */
+  const snapPos = (n: Node, raw: Pos): Pos => {
+    const pins = [...geometry(n).pins.values()];
+    const anchor = pins.find((q) => q.side === "l") ?? pins[0];
+    const ay = anchor ? anchor.y : 0;
+    const x = Math.max(0, Math.round(raw.x / GRID) * GRID);
+    let y = Math.round((raw.y + ay) / GRID) * GRID - ay;
+    while (y < 0) y += GRID;
+    return { x, y };
+  };
+  const snapNode = (id: string) => {
+    const n = mod().nodes.find((x) => x.id === id);
+    const p = mod().pos[id];
+    if (n && p) mod().pos[id] = snapPos(n, p);
+  };
   const pinPos = (ref: PinRef) => {
     const n = mod().nodes.find((x) => x.id === ref.node);
     if (!n) return null;
@@ -334,6 +353,7 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
     return [a, { x: a.x + 12, y: a.y }, { x: a.x + 12, y: top }, { x: b.x - 12, y: top }, { x: b.x - 12, y: b.y }, b];
   };
 
+  const gridId = `pg-grid-${++gridIds}`;
   let warnIds = new Set<string>();
   const render = () => {
     const m = mod();
@@ -347,6 +367,10 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
     svg.dataset["w"] = String(maxX);
     svg.dataset["h"] = String(maxY);
     el("rect", { x: 0, y: 0, width: maxX, height: maxY, class: "pg-editor-bg" }, svg);
+    const defs = el("defs", {}, svg);
+    const pat = el("pattern", { id: gridId, x: -1, y: -1, width: GRID, height: GRID, patternUnits: "userSpaceOnUse" }, defs);
+    el("circle", { cx: 1, cy: 1, r: 1, class: "pg-grid-dot" }, pat);
+    el("rect", { x: 0, y: 0, width: maxX, height: maxY, fill: `url(#${gridId})`, "pointer-events": "none" }, svg);
     const conns = el("g", {}, svg);
     for (const e of m.edges) {
       const pts = routeOf(e);
@@ -405,7 +429,7 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
     );
     if (mode === "edit") {
       if (m.nodes.length === 0) {
-        f.setStatus("An empty circuit. Add wires, expressions and registers with the buttons above, then drag between pins to connect them.");
+        f.setStatus("An empty circuit. Add wires, expressions and registers with the buttons above, then drag between pins to connect them. Parts snap to the grid; hold Shift while dragging to place one freely.");
       } else if (probs.length) {
         f.setStatus(`${probs.length} thing${probs.length === 1 ? "" : "s"} to fix before every pin can get a value: ${probs.slice(0, 3).map((p) => p.text).join("; ")}${probs.length > 3 ? "; ..." : ""}.`, "warn");
       } else f.setStatus("Every input pin is connected and there is no combinational cycle. Press “run” to execute it.", "ok");
@@ -429,8 +453,8 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
     for (let ring = 0; ring < 30; ring++) {
       for (let dx = -ring; dx <= ring; dx++) {
         for (const dy of ring === 0 ? [0] : [-ring, ring]) {
-          const x = cx + dx * 24;
-          const y = cy + dy * 24;
+          const x = cx + dx * GRID;
+          const y = cy + dy * GRID;
           if (x >= 4 && y >= 4 && !overlaps(x, y, w, hh)) return { x, y };
         }
       }
@@ -466,7 +490,7 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
       change(() => {
         const id = fresh("n");
         const n: Node = { kind: "wire", id, name: name.trim(), w, role: role as "internal" | "input" | "output" };
-        mod().pos[id] = spotFor(n);
+        mod().pos[id] = snapPos(n, spotFor(n));
         mod().nodes.push(n);
         selected = { kind: "node", id };
       });
@@ -480,7 +504,7 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
       change(() => {
         const id = fresh("n");
         const n: Node = { kind: "reg", id, w };
-        mod().pos[id] = spotFor(n);
+        mod().pos[id] = snapPos(n, spotFor(n));
         mod().nodes.push(n);
         selected = { kind: "node", id };
       });
@@ -528,7 +552,7 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
     let row = 0;
     const wireOf = (name: string) => m.nodes.find((n) => n.kind === "wire" && n.name === name)!.id;
     const place = (id: string, depth: number, y?: number) => {
-      m.pos[id] = { x: base.x + (maxDepth - depth) * 84 - 84 * (maxDepth - 1), y: y ?? base.y + row++ * 46 };
+      m.pos[id] = { x: base.x + (maxDepth - depth) * 80 - 80 * (maxDepth - 1), y: y ?? base.y + row++ * 60 };
     };
     const connect = (from: PinRef, to: PinRef, w: number) => m.edges.push({ id: fresh("e"), from, to, w });
     const build = (x: TExpr, depth: number): PinRef => {
@@ -568,9 +592,10 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
     const out = build(e, 1);
     // Shift the new boxes right until they don't sit on anything.
     const made = new Set(m.nodes.slice(firstNew).map((n) => n.id));
+    for (const id of made) snapNode(id);
     let minX = Infinity;
     for (const id of made) minX = Math.min(minX, m.pos[id]!.x);
-    if (minX < 4) for (const id of made) m.pos[id]!.x += 4 - minX;
+    if (minX < GRID) for (const id of made) m.pos[id]!.x += Math.ceil((GRID - minX) / GRID) * GRID;
     for (let tries = 0; tries < 40; tries++) {
       const clash = [...made].some((id) => {
         const n = m.nodes.find((x) => x.id === id)!;
@@ -578,7 +603,7 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
         return overlaps(p.x, p.y, p.w, p.h, made);
       });
       if (!clash) break;
-      for (const id of made) m.pos[id]!.y += 24;
+      for (const id of made) m.pos[id]!.y += GRID;
     }
     selected = { kind: "node", id: out.node };
   };
@@ -613,7 +638,7 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
         const id = fresh("n");
         const def = lib.modules.find((x) => x.name === which)!;
         const node: Node = { kind: "inst", id, module: which, name: n, ports: portsOf(def) };
-        mod().pos[id] = spotFor(node);
+        mod().pos[id] = snapPos(node, spotFor(node));
         mod().nodes.push(node);
         selected = { kind: "node", id };
       });
@@ -773,8 +798,11 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
       drag.line.setAttribute("x2", String(p.x));
       drag.line.setAttribute("y2", String(p.y));
     } else {
-      const x = Math.max(0, Math.round((p.x - drag.dx) / 4) * 4);
-      const y = Math.max(0, Math.round((p.y - drag.dy) / 4) * 4);
+      const raw = { x: p.x - drag.dx, y: p.y - drag.dy };
+      const moving = drag.id;
+      const node = mod().nodes.find((n) => n.id === moving)!;
+      // Shift moves freely (Alt-drag moves windows on many desktops); otherwise the part snaps to the grid.
+      const { x, y } = ev.shiftKey ? { x: Math.max(0, Math.round(raw.x)), y: Math.max(0, Math.round(raw.y)) } : snapPos(node, raw);
       const cur = mod().pos[drag.id];
       if (!cur || cur.x !== x || cur.y !== y) {
         mod().pos[drag.id] = { x, y };
