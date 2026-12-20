@@ -43,6 +43,21 @@ jobs:
             texlive-latex-base texlive-latex-recommended texlive-latex-extra \
             texlive-pictures texlive-fonts-recommended lmodern poppler-utils
 
+      # The tutorial's playground windows are TypeScript, bundled by build.sh.
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: playground/package-lock.json
+
+      - name: Test the playground
+        run: |
+          cd playground
+          npm ci
+          npm run check
+          npm test
+
       - name: Build the site
         run: ./build.sh
 

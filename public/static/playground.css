@@ -1,0 +1,288 @@
+/* Playground windows for the SystemVerilog tutorial (built from playground/).
+   They follow the code blocks' look: black, a thin white frame with the
+   window's name set into its top edge, the page's monospace.  Circuits use
+   the same light grey as the LaTeX figures; values and highlights use the
+   syntax palette, so they read as "code-ish", not as prose. */
+
+/* Windows may use the whole column, wider than the 80-character text. */
+#content > .pg-embed {
+  max-width: 100%;
+  margin: 2rem 0 1.5rem;
+}
+
+.pg-frame {
+  position: relative;
+  background: #000;
+  color: #fff;
+  border: 0.1rem solid #fff;
+  padding: 1.2rem 1rem 0.8rem;
+  font-family: "Adwaita", monospace;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  font-variant-ligatures: none;
+}
+
+.pg-title {
+  position: absolute;
+  top: -0.8em;
+  left: 1rem;
+  padding: 0 0.5em;
+  background: #000;
+  font-weight: bold;
+}
+
+.pg-corner {
+  position: absolute;
+  top: -0.95em;
+  right: 1rem;
+  padding: 0 0.3em;
+  background: #000;
+  display: flex;
+  gap: 0.3em;
+}
+
+.pg-btn {
+  background: #000;
+  color: #fff;
+  border: 1px solid #bdbdbd;
+  border-radius: 0;
+  padding: 0.15em 0.65em;
+  font: inherit;
+  cursor: pointer;
+}
+.pg-btn:hover { background: #fff; color: #000; }
+.pg-btn:focus-visible,
+.pg-frame select:focus-visible,
+.pg-frame input:focus-visible,
+.pg-source:focus-visible,
+.pg-editor-svg:focus-visible { outline: 2px solid #82aaff; outline-offset: 1px; }
+.pg-btn.pg-primary { border-color: #ffcb6b; color: #ffcb6b; }
+.pg-btn.pg-primary:hover { background: #ffcb6b; color: #000; }
+.pg-btn.pg-icon { border: none; padding: 0 0.3em; font-size: 1.1em; }
+
+.pg-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.2rem;
+  align-items: center;
+  margin-bottom: 0.8rem;
+}
+.pg-group-btns,
+.pg-edit-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  align-items: center;
+}
+.pg-edit-tools { gap: 0.5rem 1.2rem; }
+.pg-counter { color: #8a8a8a; margin-left: 0.3rem; }
+.pg-where { color: #8a8a8a; margin: 0 0 0.4rem; }
+.pg-where select {
+  background: #000; color: #fff; border: 1px solid #bdbdbd; font: inherit; border-radius: 0;
+}
+
+.pg-status {
+  margin-top: 0.7rem;
+  min-height: 1.45em;
+  color: #fff;
+}
+.pg-status-ok { color: #c3e88d; }
+.pg-status-warn { color: #ffcb6b; }
+.pg-status-error { color: #f07178; }
+
+/* Code beside its circuit or table; stacked on narrow screens. */
+.pg-split {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(16rem, 1fr);
+  gap: 1rem 1.5rem;
+  align-items: start;
+  margin-bottom: 0.8rem;
+}
+/* Code above the circuit, which gets the full width. */
+.pg-stack { display: grid; gap: 0.8rem; }
+.pg-stack .pg-code { max-height: 16rem; }
+.pg-frame, .pg-workbench, .pg-frame * { scrollbar-color: #555 #000; scrollbar-width: thin; }
+@media (max-width: 900px) {
+  .pg-split { grid-template-columns: minmax(0, 1fr); }
+}
+.pg-side { min-width: 0; }
+
+/* The code panel: the page's code colours, no frame of its own. */
+.pg-code {
+  display: flex;
+  max-height: 28rem;
+  overflow: auto;
+}
+.pg-code pre,
+.pg-code pre.src {
+  margin: 0;
+  padding: 0;
+  border: none;
+  font-size: 1em;
+  line-height: 1.45;
+  overflow: visible;
+  background: transparent;
+}
+.pg-code pre.src::before,
+.pg-code pre.src:hover::before { content: none; display: none; }
+.pg-code code { overflow: visible; }
+.pg-gutter {
+  color: #ffcb6b;
+  padding-right: 0.4em !important;
+  user-select: none;
+}
+.pg-mark-current { background: rgba(255, 203, 107, 0.2); }
+.pg-mark-done { background: rgba(255, 255, 255, 0.05); }
+.pg-mark-linked { background: rgba(130, 170, 255, 0.3); }
+.pg-mark-error { background: rgba(240, 113, 120, 0.3); text-decoration: underline wavy #f07178; }
+
+.pg-error-msg { color: #f07178; margin: 0 0 0.6rem; }
+
+/* The drawing area. */
+.pg-canvas { position: relative; }
+.pg-canvas-area {
+  overflow: auto;
+  max-height: 36rem;
+  touch-action: pan-x pan-y pinch-zoom;
+}
+.pg-canvas-area.pg-fixed { height: 62vh; max-height: none; }
+.pg-canvas-area.pg-panning { cursor: grabbing; }
+.pg-zoom {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  gap: 0.2rem;
+  opacity: 0.6;
+}
+.pg-zoom:hover, .pg-zoom:focus-within { opacity: 1; }
+.pg-zoom .pg-btn { padding: 0 0.45em; }
+
+.pg-svg {
+  display: block;
+  margin: 0 auto;
+  font-family: "Adwaita", monospace;
+}
+.pg-svg text { font-family: "Adwaita", monospace; }
+.pg-line, .pg-arrow { stroke: #bdbdbd; stroke-width: 1.2; fill: none; stroke-linejoin: round; }
+.pg-box { stroke: #bdbdbd; stroke-width: 1.2; fill: #000; }
+.pg-pin { fill: #000; stroke: #bdbdbd; stroke-width: 1.1; }
+.pg-dot { fill: #bdbdbd; }
+.pg-hit { fill: transparent; }
+.pg-name { fill: #fff; font-size: 14px; }
+.pg-port { font-weight: bold; }
+.pg-op { fill: #fff; font-size: 14px; }
+.pg-small { fill: #bdbdbd; font-size: 12px; }
+.pg-const { fill: #f78c6c; font-size: 14px; }
+.pg-buswidth { fill: #bdbdbd; font-size: 11px; }
+.pg-boundary { fill: none; stroke: #8a8a8a; stroke-width: 1; stroke-dasharray: 5 4; }
+.pg-grouplabel { fill: #8a8a8a; font-size: 13px; }
+.pg-tag { font-size: 13px; fill: #c3e88d; }
+.pg-tag.pg-unknown { fill: #676e95; }
+.pg-tag.pg-fresh { fill: #ffcb6b; font-weight: bold; }
+
+.pg-hidden { display: none; }
+.pg-new .pg-line, .pg-new .pg-arrow, .pg-new .pg-box, .pg-new .pg-pin, .pg-new .pg-boundary { stroke: #ffcb6b; }
+.pg-new .pg-name, .pg-new .pg-op, .pg-new .pg-small, .pg-new .pg-buswidth, .pg-new .pg-grouplabel { fill: #ffcb6b; }
+.pg-new.pg-dot { fill: #ffcb6b; }
+@media (prefers-reduced-motion: no-preference) {
+  .pg-new { animation: pg-appear 0.35s ease-out; }
+}
+@keyframes pg-appear { from { opacity: 0; } to { opacity: 1; } }
+.pg-focus .pg-line, .pg-focus .pg-arrow, .pg-focus .pg-box { stroke: #ffcb6b; stroke-width: 1.8; }
+.pg-linked .pg-line, .pg-linked .pg-arrow, .pg-linked .pg-box, .pg-linked .pg-pin { stroke: #82aaff; stroke-width: 1.8; }
+.pg-linked .pg-name, .pg-linked .pg-op { fill: #82aaff; }
+.pg-clickable .pg-reg, .pg-clickable .pg-wire { cursor: pointer; }
+
+/* The table of known values. */
+.pg-table-wrap { max-height: 24rem; overflow: auto; }
+.pg-table { border-collapse: collapse; width: 100%; }
+.pg-table th, .pg-table td { padding: 0.1em 0.6em; text-align: left; font-weight: normal; }
+.pg-table thead th { color: #8a8a8a; border-bottom: 1px solid #444; }
+.pg-table .pg-env th { color: #82aaff; padding-top: 0.5em; }
+.pg-table .pg-known { color: #c3e88d; }
+.pg-table .pg-unknown { color: #676e95; }
+.pg-table .pg-next { color: #c3e88d; }
+.pg-table .pg-fresh { background: rgba(255, 203, 107, 0.22); color: #ffcb6b; }
+.pg-table .pg-editable { cursor: pointer; }
+.pg-table .pg-editable:hover { background: #111; }
+
+/* The editor. */
+.pg-editor-bg { fill: #000; }
+.pg-editor-svg { outline: none; }
+.pg-editor-svg .pg-node { cursor: move; }
+.pg-handle { fill: transparent; stroke: none; cursor: crosshair; }
+.pg-handle:hover { fill: rgba(130, 170, 255, 0.4); }
+.pg-hitline { stroke: transparent; stroke-width: 10; fill: none; cursor: pointer; }
+.pg-dragline { stroke: #82aaff; stroke-width: 1.4; stroke-dasharray: 4 3; pointer-events: none; }
+.pg-selected .pg-line, .pg-selected .pg-arrow, .pg-selected .pg-box, .pg-selected .pg-pin { stroke: #82aaff; stroke-width: 2; }
+.pg-selected .pg-name, .pg-selected .pg-op { fill: #82aaff; }
+.pg-warned .pg-box, .pg-warned > .pg-line { stroke: #f07178; }
+.pg-sub-toolbar { margin-bottom: 0.5rem; }
+
+/* Small forms over a window. */
+.pg-popover {
+  position: absolute;
+  z-index: 20;
+  display: grid;
+  gap: 0.45rem;
+  min-width: 15rem;
+  max-width: 22rem;
+  padding: 0.7rem;
+  background: #000;
+  border: 1px solid #fff;
+}
+.pg-popover label { display: grid; gap: 0.15rem; }
+.pg-popover label span { color: #bdbdbd; }
+.pg-popover input, .pg-popover select {
+  background: #000;
+  color: #fff;
+  border: 1px solid #bdbdbd;
+  border-radius: 0;
+  padding: 0.2em 0.4em;
+  font: inherit;
+}
+.pg-popover-error { color: #f07178; min-height: 0; }
+.pg-popover-error:empty { display: none; }
+.pg-popover-buttons { display: flex; gap: 0.4rem; justify-content: flex-end; }
+
+/* The full-screen workbench. */
+.pg-workbench {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: #000;
+  color: #fff;
+  overflow: auto;
+  padding: 1rem 1.2rem 2rem;
+  font-family: "Adwaita", monospace;
+  font-size: 0.85rem;
+}
+.pg-workbench-head { display: flex; justify-content: space-between; margin-bottom: 1.4rem; }
+.pg-tabs { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.pg-tab { border-color: #555; }
+.pg-tab-on { border-color: #fff; background: #fff; color: #000; }
+.pg-workbench .pg-frame { font-size: inherit; }
+.pg-workbench .pg-canvas-area { max-height: none; height: 62vh; }
+.pg-workbench .pg-code { max-height: 50vh; }
+.pg-source-box { margin: 0 0 1.4rem; }
+.pg-source-box summary { cursor: pointer; color: #bdbdbd; margin-bottom: 0.4rem; }
+.pg-source {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 14rem;
+  background: #000;
+  color: #fff;
+  border: 1px solid #bdbdbd;
+  padding: 0.5rem;
+  font: inherit;
+  tab-size: 3;
+}
+.pg-source-buttons { display: flex; gap: 0.4rem; margin-top: 0.4rem; }
+
+/* On a phone, a window is a card that opens the workbench. */
+.pg-closed p { margin: 0 0 0.6rem; color: #bdbdbd; }
+
+/* The hidden attribute wins over the display rules above. */
+.pg-frame [hidden], .pg-workbench [hidden] { display: none !important; }

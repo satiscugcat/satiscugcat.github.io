@@ -15,3 +15,7 @@
 /resume.org
 /public/static/cv.pdf
 /org-content/static/cv.pdf
+
+# The playground's bundle, built from playground/ by build.sh.
+/public/static/playground.js
+/public/static/playground.js.map

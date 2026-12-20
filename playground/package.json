@@ -1,0 +1,17 @@
+{
+  "name": "verilog-playground",
+  "private": true,
+  "type": "module",
+  "description": "Interactive circuit windows for the SystemVerilog tutorial (org-content/edu/verilog.org).",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "build": "esbuild src/main.ts --bundle --format=iife --target=es2020 --minify --outfile=../public/static/playground.js",
+    "watch": "esbuild src/main.ts --bundle --format=iife --target=es2020 --sourcemap --outfile=../public/static/playground.js --watch",
+    "test": "node --test 'test/**/*.test.ts'"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "esbuild": "0.28.2",
+    "typescript": "7.1.2"
+  }
+}

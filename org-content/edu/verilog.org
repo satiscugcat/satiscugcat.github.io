@@ -1,6 +1,8 @@
 #+title: Let's Write SystemVerilog Programs!
 #+PROPERTY: header-args:verilog :exports code
 #+OPTIONS: ^:{}
+#+HTML_HEAD_EXTRA: <link rel="stylesheet" href="/static/playground.css" />
+#+HTML_HEAD_EXTRA: <script src="/static/playground.js" defer></script>
 * Let's Write SystemVerilog Programs!
 ** What is SystemVerilog? Why are We Learning It?
    SystemVerilog is a hardware descriptor language (HDL) developed in the 2000s. In the same way that programming languages (generally speaking) are tools enabling one to write specifications for the generation of /interpreted (machine) code/, hardware description languages are tools enabling one to write specifications for the generation of /circuits/. There are many HDLs, but SystemVerilog is /ubiquitous/. It really is hard to overstate just how widely it is used in every relevant industry in existence. In this tutorial, we will attempt to take part in long-standing tradition, by -
@@ -300,6 +302,10 @@
       \end{circuitikz}
     #+end_src
 
+    #+begin_export html
+    <div class="pg-embed" data-mode="construct"></div>
+    #+end_export
+
 ** A Reasonable Notion of Execution
 *** Execution of Circuits
 
@@ -331,6 +337,10 @@
 	(i.e. you have a combinational cycle in your circuit!)
 
     These steps may look complicated, but it should be intuitive! Play around with it below to get a feel for it.
+
+    #+begin_export html
+    <div class="pg-embed" data-mode="circuit"></div>
+    #+end_export
     
 *** Execution of SystemVerilog
     Now that we have a model for execution for SystemVerilog, we can transfer this to model execution by looking at
@@ -364,6 +374,10 @@
      I meant it in the way we did with $\bot$ ie. if an expression has even a single unknown value, then we cannot evaluate it.
 
      Try it out on the playground below!
+
+     #+begin_export html
+     <div class="pg-embed" data-mode="code"></div>
+     #+end_export
      
      
 ** Practice Makes Perfect
