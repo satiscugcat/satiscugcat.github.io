@@ -3,7 +3,7 @@
 #+OPTIONS: ^:{}
 * Let's Write SystemVerilog Programs!
 ** What is SystemVerilog? Why are We Learning It?
-   SystemVerilog is a hardware descriptor language (HDL) developed in the 2000s. In the same way that programming languages (generally speaking) are tools enabling one to write specifications for the generation of /interpreted (machine) code/, hardware description languages are tools enabling one to write specifications for the generation of /circuits/. There are many HDLs, but SystemVerilog is /ubiquitous/. It really is hard to understate just how widely it is used in every relevant industry in existence. In this tutorial, we will attempt to take part in long-standing tradition, by -
+   SystemVerilog is a hardware descriptor language (HDL) developed in the 2000s. In the same way that programming languages (generally speaking) are tools enabling one to write specifications for the generation of /interpreted (machine) code/, hardware description languages are tools enabling one to write specifications for the generation of /circuits/. There are many HDLs, but SystemVerilog is /ubiquitous/. It really is hard to overstate just how widely it is used in every relevant industry in existence. In this tutorial, we will attempt to take part in long-standing tradition, by -
    + writing /deterministic, synchronous, and synthesisable/ hardware using SystemVerilog.
    + developing a broad framework that lets us /reason/ about the above.
    + hopefully, developing transferrable skills that may let us reason about hardware design in any other language we happen to use.
@@ -74,7 +74,6 @@
 
     #+end_src
    
-
 ** Reasoning About SystemVerilog Programs
    One sentiment that I have heard (and is one I previously used to hold), is that SystemVerilog is a language where
    everything executes at once (as opposed to a language like C, where execution is step-by-step). In this
@@ -303,10 +302,80 @@
 
 ** A Reasonable Notion of Execution
 *** Execution of Circuits
-*** Modular Execution of Circuits
-*** Modular Execution of SystemVerilog
 
+    Since we are studying only synchronous designs (which update only at the positive edge of a clock),
+    our circuit's behaviour is composed of multiple clock cycles. We will assume that the inputs to our
+    circuit (if any) only change according to the clock cycle. Given this assumption, we can reduce
+    the problem of multi-cycle execution, to the composition of many single-cycle executions. How? Well,
+    we shall assume that at the start of the arbitrary cycle we are analysing, we have /some/ initial state.
+    This initial state is captured by the values held by the registers in the system. We will also assume some
+    inputs to the system (if there are any).
+
+    Given this assumed information, we now have to figure out:
+    + for the cycle, what do the outputs look like?
+    + what would the initial state for the next cycle look like? (This is what allows composition.)
+
+    We can do this by /propagating/ information through the system. The algorithm looks like the following:
+    + First, we mark almost all pins as $\bot$, to signify values we haven't determined yet. We only exclude
+      the output pins of the registers, and the output pins of input wires, which we fill with the appropriate values.
+      We also make every black box corresponding to submodules transparent, i.e. we replace the box with the subcircuit.
+    + Then,
+      - for every wire with $\bot$ on its output pin and some value on its input pin, we replace $\bot$ with that value.
+      - for every operator box with $\bot$ on its output pins, if the values on all its input pins are filled out, then we
+	replace the $\bot$ on its output pins with the appropriate resulting values of this operation.
+    + We repeat the previous step until we cannot commit any further updates. Some scenarios are possible:
+      - You successfully filled out every pin! Yay! The input pins of the registers will have the values the registers
+	will take next cycle, and the outputs are given by the values on the output pin.
+      - There are pins that still have $\bot$. This indicates a problem in your circuit! The problem is either
+	extremely silly (i.e. you declared a wire without connecting anything to the input), or extremely complicated
+	(i.e. you have a combinational cycle in your circuit!)
+
+    These steps may look complicated, but it should be intuitive! Play around with it below to get a feel for it.
+    
+*** Execution of SystemVerilog
+    Now that we have a model for execution for SystemVerilog, we can transfer this to model execution by looking at
+    just SystemVerilog code itself. There are two problems we need to deal with:
+    + earlier, we modelled execution by propagating information through a graph. How do we represent the propagation
+      of this information in linear code?
+    + in a circuit view, it seemed simple enough to replace submodule boxes with the underlying circuit. But the
+      complement of that here is inlining all the SystemVerilog code! Are we seriously gonna do that!?!?
+
+   The answer to the second question is, no! We will opt for a more /modular/ execution scheme. If you've ever used
+   a C debugger, you might see the little debug arrow jump to a function body whenever a function call happens. We
+   will do something like that. But the first question remains, how do we model propagation in linear code?
+
+   Well, lets work from the ground up. In the circuit case, each cycle we had inputs and registers. For SystemVerilog,
+   the inputs are obviously the declared inputs. For registers, we will choose to designate the left hand side of our
+   non-blocking assignments to be the registers. Given this, our algorithm looks like follows.
+   + First, we initialise a dictionary/table. We write down the names of the input wires, and the names of all the submodule
+     registers (indexed by instances). We write down their values beside these names. We will also maintain an "instance environment",
+     (which will be empty, if we are at the top).
+   + Then, we go through the body of the program, statement by statement.
+     - If we are at a continuous assignment, we see if we have the necessary information to evaluate the right hand side
+       of the assignment. If not, we move ahead. If we do, we evaluate it, and add the value to our table indexed by the current environment.
+     - If we are at a non-blocking assignment, we see if we have the necessary information to evaluate the right hand side
+       of the assignment. If not, we move ahead. If we do, we evaluate it, and note down the update to the register, indexing according
+       to the current environment.
+     - If we are at a module instantiation, we go back to the first step. We update the instance environment to include the instance
+       name as a suffix. For every input we are able to evaluate, we write down its value, otherwise we don't.
+   + Once we reach the end of the body, we will have gone through an "iteration". We keep going through these iterations
+     by repeating step 2 until we reach a /fixed point/. A fixed point is when doing another iteration does not give us any more information.
+     The possible scenarios here directly correspond to the possible scenarios in the circuit case. Note that when I say "have the necessary information to evaluate",
+     I meant it in the way we did with $\bot$ ie. if an expression has even a single unknown value, then we cannot evaluate it.
+
+     Try it out on the playground below!
+     
+     
 ** Practice Makes Perfect
+   The only way to learn a programming language is to write programs in it. Here is a series of (hopefully fun) exercises in the playground.
 *** SystemVerilog \rightarrow Circuit
 *** Circuit \rightarrow SystemVerilog
 *** Specification \rightarrow SystemVerilog
+*** Final Challenge
+    Go to https://nandgame.com/. For each challenge, first solve it in the websites editor itself, and then turn that
+    into a functioning SystemVerilog module. Bonus points if you do not end up needing to do any of this work! See where you find trouble,
+    and where this tutorial is insufficient! See where you can take advantage of SystemVerilog to streamline the process!
+** Conclusion
+   I hope youe enjoyed this introduction to SystemVerilog! There are a lot of SystemVerilog concepts you will get introduced to
+   as you go beyond this tutorial, but I promise that it will be /incredibly helpful/ to your journey to keep this split between
+   synthesis and execution in mind.
