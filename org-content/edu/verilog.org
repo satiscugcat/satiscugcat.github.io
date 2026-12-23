@@ -7,6 +7,7 @@
 #+HTML_HEAD_EXTRA: <link rel="stylesheet" href="/static/playground.css" />
 #+HTML_HEAD_EXTRA: <script src="/static/playground.js" defer></script>
 * Let's Write SystemVerilog Programs!
+#+TOC: headlines 2 local
 ** What is SystemVerilog? Why Are We Learning It?
    SystemVerilog is a hardware description language (HDL) developed in the 2000s[fn:verilog]. In the same way that programming languages (generally speaking) are tools enabling one to write specifications for the generation of /interpreted (machine) code/, hardware description languages are tools enabling one to write specifications for the generation of /circuits/. There are many HDLs, but SystemVerilog is /ubiquitous/ [cite:@flake2020verilog]. It really is hard to overstate just how widely it is used in every relevant industry in existence. In this tutorial, we will attempt to take part in this long-standing tradition, by -
    + writing /deterministic, synchronous, and synthesisable/ hardware using SystemVerilog.

@@ -762,3 +762,47 @@ sup {
 .cite-back {
   white-space: nowrap;
 }
+
+/* A page's table of contents (#+TOC in Org): framed like a code block. */
+#text-table-of-contents {
+  position: relative;
+  border: 0.1rem solid #fff;
+  margin: 1.8rem 0 1.8rem;
+  padding: 1.1rem 1.2rem 0.9rem;
+}
+
+#text-table-of-contents::before {
+  content: "Contents";
+  position: absolute;
+  top: -0.8em;
+  left: 1rem;
+  padding: 0 0.5em;
+  background: #000;
+  font-family: "Adwaita", monospace;
+  font-size: 0.8rem;
+  font-weight: bold;
+}
+
+#text-table-of-contents ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+#text-table-of-contents ul ul {
+  padding-left: 1.5rem;
+}
+
+#text-table-of-contents a {
+  text-decoration: none;
+}
+
+#text-table-of-contents ul ul a {
+  color: #bdbdbd;
+}
+
+#text-table-of-contents a:hover,
+#text-table-of-contents a:focus {
+  color: #fff;
+  text-decoration: underline;
+}
