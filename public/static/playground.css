@@ -238,8 +238,11 @@ label.pg-group-btns { color: #8a8a8a; }
 .pg-hitline { stroke: transparent; stroke-width: 10; fill: none; cursor: pointer; }
 .pg-dragline { stroke: #82aaff; stroke-width: 1.4; stroke-dasharray: 4 3; pointer-events: none; }
 .pg-selected .pg-line, .pg-selected .pg-arrow, .pg-selected .pg-box, .pg-selected .pg-pin { stroke: #82aaff; stroke-width: 2; }
-.pg-selected .pg-name, .pg-selected .pg-op { fill: #82aaff; }
-.pg-warned .pg-box, .pg-warned > .pg-line { stroke: #f07178; }
+.pg-selected .pg-name, .pg-selected .pg-op, .pg-selected .pg-const { fill: #82aaff; }
+/* A glow around what is selected, and so would be deleted. */
+.pg-selected > .pg-hitline { stroke: rgba(130, 170, 255, 0.4); }
+.pg-selected > .pg-hit { fill: #82aaff; stroke: #82aaff; stroke-width: 10; stroke-linejoin: round; opacity: 0.4; }
+.pg-warned:not(.pg-selected) .pg-box, .pg-warned:not(.pg-selected) > .pg-line { stroke: #f07178; }
 .pg-sub-toolbar { margin-bottom: 0.5rem; }
 
 /* Small forms over a window. */
