@@ -143,6 +143,14 @@ test("single drivers, the clock, and the subset's edges", () => {
   assert.match(errorOf(COUNTER.replace(".limit(4'd9), ", "")), /limit is missing/);
 });
 
+test("reserved words can't be names, and nothing else is reserved", () => {
+  const named = (name: string) => `module m(input logic a, output logic y); logic ${name}; assign ${name} = a; assign y = ${name}; endmodule`;
+  for (const w of ["before", "table", "cell", "strong", "global", "this"]) assert.match(errorOf(named(w)), /reserved word/, w);
+  assert.match(errorOf(named("wire")), /use `logic` instead/);
+  for (const w of ["constructor", "toString", "in", "step", "after"]) assert.equal(errorOf(named(w)), "(no error)", w);
+  assert.match(errorOf(`module cell(input logic a, output logic y); assign y = a; endmodule`), /reserved word/);
+});
+
 test("construction goes into submodules like function calls", () => {
   const c = construct(design(COUNTER));
   const titles = c.steps.map((s) => `${s.path}${s.module}: ${s.title.split(":")[0]}`);

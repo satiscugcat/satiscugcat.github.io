@@ -24,6 +24,7 @@ import type { Arrangement } from "../arrange.ts";
 import { arrange, connect as connectParts } from "../arrange.ts";
 import { geometry } from "../layout.ts";
 import type { Routed } from "../route.ts";
+import { RESERVED } from "../keywords.ts";
 import { parseExpr } from "../parser.ts";
 import { MAX_WIDTH } from "../values.ts";
 import { Canvas } from "./canvas.ts";
@@ -53,9 +54,6 @@ interface HandLib {
 
 const STORAGE = "pg-editor:v1";
 const NAME = /^[A-Za-z_][A-Za-z0-9_]{0,31}$/;
-const RESERVED = new Set([
-  "module", "endmodule", "input", "output", "logic", "assign", "always_ff", "posedge", "begin", "end", "wire", "reg",
-]);
 const LIMITS = { modules: 30, nodes: 400, edges: 800 };
 /** Grid spacing: parts snap so their left edge and first input pin sit on it. */
 const GRID = 20;
@@ -467,7 +465,7 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
   };
   const checkName = (name: string): string | null => {
     if (!NAME.test(name)) return "a name is a letter or _, then letters, digits or _ (at most 32)";
-    if (RESERVED.has(name)) return `${name} is a SystemVerilog keyword`;
+    if (RESERVED.has(name)) return `${name} is a reserved word in SystemVerilog`;
     if (hasName(mod(), name)) return `there is already something named ${name} here`;
     return null;
   };
@@ -615,7 +613,7 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
     popover(f.root, anchor(b), [{ label: "box name", value: "", placeholder: "e.g. counter" }], ([name = ""]) => {
       const n = name.trim();
       if (!NAME.test(n)) return "a name is a letter or _, then letters, digits or _ (at most 32)";
-      if (RESERVED.has(n)) return `${n} is a SystemVerilog keyword`;
+      if (RESERVED.has(n)) return `${n} is a reserved word in SystemVerilog`;
       if (lib.modules.some((m) => m.name === n)) return `there is already a box named ${n}`;
       if (lib.modules.length >= LIMITS.modules) return "that's as many boxes as the editor holds";
       change(() => {

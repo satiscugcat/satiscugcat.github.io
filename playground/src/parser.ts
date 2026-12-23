@@ -14,6 +14,7 @@
 
 import type { BinOp, Connection, Expr, Item, Module, Name, NonBlocking, Port, Range, Span, UnOp } from "./ast.ts";
 import { SvError } from "./ast.ts";
+import { RESERVED } from "./keywords.ts";
 import { MAX_WIDTH, mask } from "./values.ts";
 
 type TokKind = "id" | "kw" | "int" | "lit" | "op" | "eof";
@@ -31,42 +32,28 @@ const KEYWORDS = new Set([
   "module", "endmodule", "input", "output", "logic", "assign", "always_ff", "posedge", "begin", "end",
 ]);
 
-/** Keywords outside the subset, with a hint where one helps. */
-const UNSUPPORTED: Record<string, string> = {
-  wire: "use `logic` instead",
-  reg: "use `logic` instead",
-  always: "use `always_ff @(posedge clk)` instead",
-  always_comb: "use `assign` instead",
-  always_latch: "",
-  initial: "registers start from whatever state you give them",
-  if: "use the `? :` operator instead",
-  else: "use the `? :` operator instead",
-  case: "use the `? :` operator instead",
-  for: "",
-  generate: "",
-  genvar: "",
-  parameter: "",
-  localparam: "",
-  inout: "",
-  negedge: "",
-  function: "",
-  task: "",
-  bit: "use `logic` instead",
-  int: "use `logic [31:0]` instead",
-  integer: "",
-  typedef: "",
-  struct: "",
-  enum: "",
-  signed: "",
-  unsigned: "",
-  interface: "",
-  package: "",
-  import: "",
-};
+/** What to use instead of some keywords outside the subset. */
+const HINTS: ReadonlyMap<string, string> = new Map([
+  ["wire", "use `logic` instead"],
+  ["reg", "use `logic` instead"],
+  ["bit", "use `logic` instead"],
+  ["int", "use `logic [31:0]` instead"],
+  ["always", "use `always_ff @(posedge clk)` instead"],
+  ["always_comb", "use `assign` instead"],
+  ["initial", "registers start from whatever state you give them"],
+  ["if", "use the `? :` operator instead"],
+  ["else", "use the `? :` operator instead"],
+  ["case", "use the `? :` operator instead"],
+]);
 
 function unsupported(word: string, span: Span): SvError {
-  const hint = UNSUPPORTED[word];
+  const hint = HINTS.get(word);
   return new SvError(`\`${word}\` isn't part of the tutorial's subset` + (hint ? `: ${hint}` : ""), span);
+}
+
+/** A reserved word where a name should be. */
+function reservedName(word: string, span: Span): SvError {
+  return HINTS.has(word) ? unsupported(word, span) : new SvError(`\`${word}\` is a reserved word in SystemVerilog, so it can't be a name`, span);
 }
 
 const OPS3 = ["===", "!=="];
@@ -216,7 +203,7 @@ class Parser {
   }
 
   private fail(what: string, t: Token = this.peek()): never {
-    if (t.kind === "id" && t.text in UNSUPPORTED) throw unsupported(t.text, t.span);
+    if (t.kind === "id" && RESERVED.has(t.text)) throw unsupported(t.text, t.span);
     const found = t.kind === "eof" ? "the end of the code" : `\`${t.text}\``;
     throw new SvError(`expected ${what}, found ${found}`, t.span);
   }
@@ -229,7 +216,7 @@ class Parser {
   private name(what = "a name"): Name {
     const t = this.peek();
     if (t.kind !== "id") this.fail(what);
-    if (t.text in UNSUPPORTED) throw unsupported(t.text, t.span);
+    if (RESERVED.has(t.text)) throw reservedName(t.text, t.span);
     this.pos++;
     return { name: t.text, span: t.span };
   }
@@ -357,7 +344,7 @@ class Parser {
       return { kind: "always", clock, body, span: this.from(t.span) };
     }
     if (t.kind === "id") {
-      if (t.text in UNSUPPORTED) throw unsupported(t.text, t.span);
+      if (RESERVED.has(t.text)) throw reservedName(t.text, t.span);
       const module = this.name();
       if (this.is("#")) throw new SvError("parameters aren't part of the tutorial's subset", this.peek().span);
       if (this.is("=") || this.is("<=")) {
