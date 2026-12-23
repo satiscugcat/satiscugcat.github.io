@@ -2,7 +2,7 @@
 // Ctrl + the wheel (a plain wheel scrolls the page, as usual); drag the
 // background to move around when the drawing is bigger than the area.
 
-import { button, h } from "./dom.ts";
+import { button, h, narrow } from "./dom.ts";
 
 export class Canvas {
   readonly el: HTMLElement;
@@ -94,8 +94,7 @@ export class Canvas {
     // When the area has a fixed height (the workbench), fit that too.
     if (availH > 80 && this.area.classList.contains("pg-fixed")) s = Math.min(s, (availH - 4) / this.natural.h);
     // On a phone, keep the drawing legible and let the reader pan instead.
-    const phone = window.matchMedia("(max-width: 700px)").matches;
-    this.scale = Math.max(phone ? 0.85 : 0.5, s);
+    this.scale = Math.max(narrow() ? 0.85 : 0.5, s);
     this.apply();
   }
 

@@ -806,3 +806,43 @@ sup {
   color: #fff;
   text-decoration: underline;
 }
+
+/* Long words and links break rather than stick out of the page. */
+#content {
+  overflow-wrap: break-word;
+}
+
+/* On a phone, narrower margins, and diagrams that scroll sideways instead of
+   shrinking until they can't be read. */
+@media screen and (max-width: 767px) {
+  #content {
+    padding: 0 1rem;
+  }
+
+  #content :is(ul, ol) {
+    padding-left: 1.6rem;
+  }
+
+  #content #text-table-of-contents > ul {
+    padding-left: 0;
+  }
+
+  pre {
+    padding-left: 0.7rem;
+    padding-right: 0.7rem;
+  }
+
+  pre.src::before,
+  pre.src:hover::before {
+    left: 0.7rem;
+  }
+
+  .figure {
+    overflow-x: auto;
+  }
+
+  #content .figure img[src^="diagrams/"] {
+    width: 38rem;
+    max-width: none;
+  }
+}

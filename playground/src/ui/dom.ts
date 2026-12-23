@@ -84,3 +84,6 @@ export function popover(
 }
 
 export const reducedMotion = (): boolean => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+
+/** Whether the screen is as narrow as a phone's. */
+export const narrow = (): boolean => window.matchMedia("(max-width: 700px)").matches;

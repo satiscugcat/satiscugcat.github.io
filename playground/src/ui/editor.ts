@@ -29,7 +29,7 @@ import { parseExpr } from "../parser.ts";
 import { MAX_WIDTH } from "../values.ts";
 import { Canvas } from "./canvas.ts";
 import { circuitRunner } from "./circuitWindow.ts";
-import { button, h, popover } from "./dom.ts";
+import { button, h, popover, narrow } from "./dom.ts";
 import { frame, group } from "./frame.ts";
 import type { Frame } from "./frame.ts";
 import { load, store } from "./store.ts";
@@ -91,7 +91,8 @@ function startLib(ex: ExerciseCircuit | undefined): HandLib {
   };
   add("input", ex.inputs, 40);
   // Within reach at the width of the page.
-  add("output", ex.outputs, ex.inputs.length ? 540 : 240);
+  const [beside, alone] = narrow() ? [280, 140] : [540, 240];
+  add("output", ex.outputs, ex.inputs.length ? beside : alone);
   return { version: 1, root: ex.name, modules: [{ name: ex.name, nodes, edges: [], pos }], next: nodes.length + 1 };
 }
 
@@ -336,7 +337,7 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
   canvas.area.classList.add("pg-fixed", "pg-editor-area");
   const svg = el("svg", { class: "pg-svg pg-editor-svg", tabindex: "0", role: "application", "aria-label": "Circuit editor drawing" });
   canvas.show(svg);
-  canvas.setScale(1.25);
+  canvas.setScale(narrow() ? 0.85 : 1.25);
   const where = h("div", { class: "pg-where" });
   where.hidden = exercise !== undefined;
   const editPane = h("div", { class: "pg-edit-pane" }, where, canvas.el);
@@ -910,6 +911,17 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
       redo.length = 0;
       save();
       snapPins(d.id, d.before);
+    }
+  });
+  // The browser took over, to scroll or zoom: a part stays where it got to.
+  svg.addEventListener("pointercancel", () => {
+    const d = drag;
+    drag = null;
+    if (d?.kind === "wire") d.line.remove();
+    else if (d?.moved) {
+      undo.push(d.before);
+      redo.length = 0;
+      save();
     }
   });
   svg.addEventListener("dblclick", (ev) => {

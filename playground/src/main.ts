@@ -26,7 +26,7 @@ import { closedTask, exerciseWindow } from "./ui/exerciseWindow.ts";
 import { openOverlay } from "./ui/overlay.ts";
 import type { Mode } from "./ui/workbench.ts";
 import { makeWindow, MODES, openWorkbench } from "./ui/workbench.ts";
-import { button, h } from "./ui/dom.ts";
+import { button, h, narrow } from "./ui/dom.ts";
 
 function codeAbove(el: Element): string {
   const blocks = [...document.querySelectorAll("pre.src-verilog")];
@@ -40,8 +40,6 @@ function codeAbove(el: Element): string {
 function isMode(x: string | undefined): x is Mode {
   return x !== undefined && x in MODES;
 }
-
-const narrow = (): boolean => window.matchMedia("(max-width: 700px)").matches;
 
 function startExercise(el: HTMLElement, id: string, ex: Exercise): void {
   const task = h("div", { class: "pg-task" });
