@@ -83,11 +83,20 @@ test("feedback through a submodule is not a combinational cycle", () => {
   assert.deepEqual(tables.map((t) => Number(t.get("digit")!.value)), [0, 1, 2, 3, 4, 5, 0, 1]);
 });
 
-test("the code runner needs two iterations for the feedback example", () => {
+test("the running example needs a second iteration, since counter_n comes before wrap", () => {
+  const run = new CodeRun(design(COUNTER), new Map([["C1/counter_q", bv(4, 0n)]]), new Map());
+  run.finishIteration();
+  assert.deepEqual(run.unknown(), ["C1/counter_n"]);
+  assert.equal(run.nextState(), null);
+  run.run();
+  assert.equal(run.iteration, 3); // the last one confirms the fixed point
+});
+
+test("the code runner needs three iterations for the feedback example", () => {
   const d = design(FEEDBACK);
   const run = new CodeRun(d, new Map([["C1/counter_q", bv(4, 0n)]]), new Map());
   run.run();
-  assert.equal(run.iteration, 3); // two that learn something, one that confirms the fixed point
+  assert.equal(run.iteration, 4); // three that learn something, one that confirms the fixed point
 });
 
 test("a combinational cycle leaves pins at ⊥ in both engines", () => {
@@ -145,8 +154,8 @@ test("construction goes into submodules like function calls", () => {
     "C1/counter: declare wrap",
     "C1/counter: declare last, counter_q, counter_n",
     "C1/counter: assign last",
-    "C1/counter: assign wrap",
     "C1/counter: assign counter_n",
+    "C1/counter: assign wrap",
     "C1/counter: counter_q <= ...",
     "C1/counter: assign count",
     "C1/counter: endmodule",
@@ -200,7 +209,7 @@ test("a second visit to a submodule doesn't report its known ports as missing", 
   const run = new CodeRun(design(COUNTER), new Map([["C1/counter_q", bv(4, 0n)]]), new Map());
   run.run();
   const visits = run.events.filter((e) => e.k === "enter" || e.k === "leave");
-  assert.equal(visits.length, 4);
+  assert.equal(visits.length, 6);
   for (const e of visits) assert.deepEqual(e.missing, []);
-  assert.deepEqual(visits.map((e) => e.wrote), [["limit"], ["digit"], [], []]);
+  assert.deepEqual(visits.map((e) => e.wrote), [["limit"], ["digit"], [], [], [], []]);
 });

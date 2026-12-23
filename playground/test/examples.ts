@@ -7,8 +7,8 @@ export const COUNTER = `module counter(input  logic       clk,
    logic wrap;
    logic [3:0] last, counter_q, counter_n;
    assign last = limit;
-   assign wrap = counter_q == last;
    assign counter_n = wrap ? 4'd0 : counter_q + 4'd1;
+   assign wrap = counter_q == last;
    always_ff @(posedge clk) begin
       counter_q <= counter_n;
    end
