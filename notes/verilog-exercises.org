@@ -1,7 +1,7 @@
 #+title: Exercises for the SystemVerilog tutorial
 
 Notes on the exercises planned for "Practice Makes Perfect" in
-[[file:../org-content/edu/verilog.org][the tutorial]], and why these ones. Status (2026-12-24): the list is agreed on, but nothing is built yet.
+[[file:../org-content/edu/verilog.org][the tutorial]], and why these ones. Status (2026-12-24): all six are in the tutorial, with a first version of the texts.
 
 * The idea
   The tutorial argues that SystemVerilog code /builds/ a circuit, and doesn't /run/ the way C does. A reader who knows C
@@ -41,12 +41,12 @@ Notes on the exercises planned for "Practice Makes Perfect" in
    - Both the ~+~ and the ~-~ box exist and both always have an output. ~?:~ only picks one of the two results.
 
 ** 2. ~x = x + 1~
-   The reader builds the circuit for this, and runs it.
+   Two parts. First, the reader builds the circuit for this exactly as it is written, runs it, and has it checked.
    #+begin_src verilog
      assign x = x + 4'd1;
    #+end_src
    - ~x~ needs its own value to get a value, so it stays at \bot: a combinational cycle.
-   - The fix is a register in the loop, and then it counts. A register is what makes "the old ~x~" and "the new ~x~" two different things.
+   - Second part: the fix is a register in the loop, and then it counts. A register is what makes "the old ~x~" and "the new ~x~" two different things.
    #+begin_src verilog
      always_ff @(posedge clk) x <= x + 4'd1;
    #+end_src
@@ -60,12 +60,15 @@ Notes on the exercises planned for "Practice Makes Perfect" in
      end
    #+end_src
    - Both registers take their new value at the same clock edge, from the values before it. So no ~tmp~ is needed.
-   - It brings back the ~swap~ function in C from earlier in the tutorial, which does need one.
+   - It brings back the ~swap~ function in C from earlier in the tutorial, which does need one. The playground only mentions this after a
+     right answer, so as not to give it away.
 
 ** 4. Rising edge
-   Specification: the output is 1 exactly when the input is 1 now and was 0 in the previous cycle.
-   - The input's previous value is gone unless the circuit kept it. The reader has to notice that the specification talks about the
-     past, and so needs a register.
+   Two parts, each with an example of the values in a few cycles:
+   1. The output is always the value the input had one cycle earlier (just a register).
+   2. The output is 1 exactly when the input is 1 now and was 0 in the previous cycle.
+   - The input's previous value is gone unless the circuit kept it. The first part makes the reader keep it, and the second
+     needs both the old value and the new one.
    - One solution:
    #+begin_src verilog
      always_ff @(posedge clk) in_q <= in;
@@ -79,17 +82,22 @@ Notes on the exercises planned for "Practice Makes Perfect" in
    #+end_src
    - This is right only if exactly one light is on to begin with, and nothing says so. Of the 16 possible starting states, 12 are wrong,
      and the design never recovers from any of them. The playground's "random state" button shows this.
-   - Second half: add an input ~rst~ that puts the design in a good state from /any/ state.
+   - Second part: use an input ~rst~ that puts the design in a good state from /any/ state.
    #+begin_src verilog
      always_ff @(posedge clk) light_q <= rst ? 4'b0001 : {light_q[2:0], light_q[3]};
    #+end_src
+   - A design that counts /which/ light is on (two bits) can't get into a bad state. It still needs the reset to start from the first light,
+     so the check accepts it only with one.
    - Resets are left out of the tutorial's text on purpose, and introduced here, where the reader first needs one.
 
 ** 6. Two-digit counter
-   Specification: count from 00 to 99 and start over, with a reset, using one digit module twice.
+   Specification: count from 00 to 99 and start over, with a reset, using one digit module twice. Three parts:
+   1. A module ~digit~ that counts from 0 to 9, with a reset.
+   2. Give it an input ~step~ (only count if it is 1) and an output ~carry~ (it is about to start over).
+   3. Instantiate it twice in ~two_digits~.
    - Each instance is its own piece of hardware with its own register, and both are always there. Nothing is called, and nothing returns.
-   - The tutorial's ~counter~ has to change: the tens digit may only move when the ones digit wraps. So the reader also has to design
-     how two modules talk to each other.
+   - The tutorial's ~counter~ has to change: the tens digit may only move when the ones digit wraps. The second part says which
+     ports that takes, and the reader works out how to connect them.
    - One solution:
    #+begin_src verilog
      module digit(input  logic       clk,
@@ -114,15 +122,16 @@ Notes on the exercises planned for "Practice Makes Perfect" in
      endmodule
    #+end_src
 
-* What the playground still needs
-  - An exercise mode: show the task, and compare the reader's answer with a hidden solution by what it /does/, not by how it is
-    written, showing the first inputs where the two differ.
-  - It should never write the code for a circuit the reader built. Going from the circuit you want to the code is the skill being taught.
+* How answers are checked
+  - Only by what they /do/, not by how they are written. The playground runs the answer from random starting states and compares its outputs,
+    cycle by cycle, with what the task asks for. If they differ, it shows the run up to that point. (Exercise 6 also asks for one module, used twice.)
+  - The playground never writes the code for a circuit the reader built. Going from the circuit you want to the code is the skill being taught.
 
 * Questions to discuss
   - The beliefs come from our own experience of moving from C to SystemVerilog, not from a study of students. Are these the ones
     students really have? Is a common one missing?
-  - Is it better to let the reader hit the problem first (exercises 2 and 5 do), or to warn them beforehand?
+  - Is it better to let the reader hit the problem first (exercises 2 and 5 do, in their first part), or to warn them beforehand?
   - Six exercises, one per belief: is a single encounter enough, or does each need a second, different one?
-  - Exercise 6 combines three things: instances, a reset, and signalling between modules. Is that too big a step after 5?
+  - Exercise 6 combines three things: instances, a reset, and signalling between modules. It is split into three parts, which
+    give away ~step~ and ~carry~. Should the reader have to come up with those?
   - Is it right to leave resets to an exercise, instead of the main text?

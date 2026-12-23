@@ -32,6 +32,7 @@ import { circuitRunner } from "./circuitWindow.ts";
 import { button, h, popover } from "./dom.ts";
 import { frame, group } from "./frame.ts";
 import type { Frame } from "./frame.ts";
+import { load, store } from "./store.ts";
 
 interface Pos {
   x: number;
@@ -52,7 +53,6 @@ interface HandLib {
   next: number;
 }
 
-const STORAGE = "pg-editor:v1";
 const NAME = /^[A-Za-z_][A-Za-z0-9_]{0,31}$/;
 const LIMITS = { modules: 30, nodes: 400, edges: 800 };
 /** Grid spacing: parts snap so their left edge and first input pin sit on it. */
@@ -61,8 +61,38 @@ const GRID = 20;
 const MAGNET = 12;
 let gridIds = 0;
 
-function emptyLib(): HandLib {
-  return { version: 1, root: "main", modules: [{ name: "main", nodes: [], edges: [], pos: {} }], next: 1 };
+/** The circuit an exercise is answered with, in place of the reader's own. */
+export interface ExerciseCircuit {
+  readonly title: string;
+  readonly storage: string;
+  /** The circuit's name and its ports, there from the start. */
+  readonly name: string;
+  readonly inputs: readonly { readonly name: string; readonly w: number }[];
+  readonly outputs: readonly { readonly name: string; readonly w: number }[];
+  /** Called when the drawing changes, and to check the circuit. */
+  readonly changed: () => void;
+  /** Called when the reader starts over. */
+  readonly restart: () => void;
+  readonly check: (lib: Library) => void;
+}
+
+/** What the editor starts with: nothing, or an exercise's ports. */
+function startLib(ex: ExerciseCircuit | undefined): HandLib {
+  if (!ex) return { version: 1, root: "main", modules: [{ name: "main", nodes: [], edges: [], pos: {} }], next: 1 };
+  const nodes: Node[] = [];
+  const pos: Record<string, Pos> = {};
+  const add = (role: "input" | "output", ports: ExerciseCircuit["inputs"], x: number) => {
+    for (const [i, p] of ports.entries()) {
+      const n: Node = { kind: "wire", id: `n${nodes.length + 1}`, name: p.name, w: p.w, role };
+      nodes.push(n);
+      const g = geometry(n);
+      pos[n.id] = { x, y: 100 + 80 * i - g.pins.get("i")!.y };
+    }
+  };
+  add("input", ex.inputs, 40);
+  // Within reach at the width of the page.
+  add("output", ex.outputs, ex.inputs.length ? 540 : 240);
+  return { version: 1, root: ex.name, modules: [{ name: ex.name, nodes, edges: [], pos }], next: nodes.length + 1 };
 }
 
 // ---------------------------------------------------------------------------
@@ -272,15 +302,10 @@ function problems(m: HandModule): { text: string; ids: string[] }[] {
 
 // ---------------------------------------------------------------------------
 
-export function editorWindow(opts: { expand?: () => void; close?: () => void } = {}): Frame {
-  const f = frame("Circuit editor", opts);
-  let lib: HandLib = (() => {
-    try {
-      return loadLib(window.localStorage?.getItem(STORAGE) ?? null) ?? emptyLib();
-    } catch {
-      return emptyLib();
-    }
-  })();
+export function editorWindow(opts: { expand?: () => void; close?: () => void } = {}, exercise?: ExerciseCircuit): Frame {
+  const f = frame(exercise?.title ?? "Circuit editor", opts);
+  const storage = exercise?.storage ?? "pg-editor:v1";
+  let lib: HandLib = loadLib(load(storage)) ?? startLib(exercise);
   let current = lib.root;
   const undo: string[] = [];
   const redo: string[] = [];
@@ -289,13 +314,7 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
 
   const mod = (): HandModule => lib.modules.find((m) => m.name === current)!;
   const fresh = (p: string) => `${p}${lib.next++}`;
-  const save = () => {
-    try {
-      window.localStorage?.setItem(STORAGE, saveLib(lib));
-    } catch {
-      /* storage full or disabled: editing still works */
-    }
-  };
+  const save = () => store(storage, saveLib(lib));
   const change = (fn: () => string | void): void => {
     const before = saveLib(lib);
     const msg = fn();
@@ -319,6 +338,7 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
   canvas.show(svg);
   canvas.setScale(1.25);
   const where = h("div", { class: "pg-where" });
+  where.hidden = exercise !== undefined;
   const editPane = h("div", { class: "pg-edit-pane" }, where, canvas.el);
   const runPane = h("div", { class: "pg-run-pane", hidden: "" });
   f.body.append(editPane, runPane);
@@ -354,6 +374,7 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
   const gridId = `pg-grid-${++gridIds}`;
   let warnIds = new Set<string>();
   const render = () => {
+    exercise?.changed();
     const m = mod();
     const probs = problems(m);
     warnIds = new Set(probs.flatMap((p) => p.ids));
@@ -710,7 +731,7 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
   const clear = () => {
     if (!window.confirm("Remove everything from the editor, including your boxes? (Undo can bring it back.)")) return;
     change(() => {
-      const fresh = emptyLib();
+      const fresh = startLib(undefined);
       lib.modules = fresh.modules;
       lib.root = fresh.root;
       current = lib.root;
@@ -967,7 +988,7 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
     const b: HTMLButtonElement = button(label, title, () => fn(b), cls);
     return b;
   };
-  const runBtn = button("run ▸", "Run the top circuit, as in “Execution of Circuits”", () => (mode === "edit" ? startRun() : stopRun()), "pg-primary");
+  const runBtn = button("run ▸", "Run the top circuit, as in “Execution of Circuits”", () => (mode === "edit" ? startRun() : stopRun()), exercise ? "" : "pg-primary");
   const editTools = h(
     "div",
     { class: "pg-edit-tools" },
@@ -976,7 +997,8 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
       btn("+ expression", "Turn an expression into boxes", addExpression),
       btn("+ register", "Make a register", addRegister),
     ),
-    group(
+    // An exercise's circuit is a single one.
+    !exercise && group(
       btn("new box", "Define a box of your own", newBox),
       btn("insert box", "Put one of your boxes into this circuit", insertBox),
       btn("make top", "Make the box being edited the top circuit: the one that runs", makeTop),
@@ -987,10 +1009,14 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
       btn("delete", "Delete what is selected (Delete key)", remove),
       btn("undo", "Undo (Ctrl+Z)", doUndo),
       btn("redo", "Redo (Ctrl+Shift+Z)", doRedo),
-      btn("clear", "Start again with an empty editor", clear),
+      exercise ? btn("start over", "Start this exercise again from the beginning", exercise.restart) : btn("clear", "Start again with an empty editor", clear),
     ),
   );
-  f.toolbar.append(group(runBtn), editTools);
+  const checkBtn = exercise && button("check", "Check your circuit", () => {
+    normalize(lib);
+    exercise.check(toLibrary(lib, lib.root));
+  }, "pg-primary");
+  f.toolbar.append(group(...(checkBtn ? [checkBtn] : []), runBtn), editTools);
   render();
   return f;
 }

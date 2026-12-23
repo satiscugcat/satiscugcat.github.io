@@ -179,3 +179,26 @@ export function flatten(lib: Library): Flat {
   visit(lib.root, "", 0);
   return { nodes, edges, groups };
 }
+
+/** A readable name for a node of a flattened circuit. */
+export function displayName(flat: Flat, id: string): string {
+  const n = flat.nodes.find((x) => x.id === id);
+  const path = id.includes("/") ? id.slice(0, id.lastIndexOf("/") + 1).replace(/\//g, ".") : "";
+  if (!n) return id;
+  const inside = path ? ` in ${path.slice(0, -1)}` : "";
+  switch (n.kind) {
+    case "wire": return path + n.name;
+    case "reg": {
+      // Registers built from code are named after the signal they hold.
+      if (n.name !== undefined) return path + n.name;
+      const local = n.id.slice(path.length);
+      return local.startsWith("r:") ? `${path}${local.slice(2)}'s register` : `a register${inside}`;
+    }
+    case "const": return `the constant ${n.text}${inside}`;
+    case "op": {
+      const lab = n.op.t === "bin" || n.op.t === "un" ? n.op.op : n.op.t === "mux" ? "?:" : n.op.t === "cat" ? "{ }" : n.op.label;
+      return `the ${lab} box${inside}`;
+    }
+    case "inst": return path + n.name;
+  }
+}

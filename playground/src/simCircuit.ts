@@ -52,8 +52,10 @@ export interface Outcome {
   readonly complete: boolean;
   /** Input pins nothing is connected to (undriven wires). */
   readonly undriven: readonly string[];
-  /** Pins left ⊥ for another reason: they are on or after a combinational cycle. */
+  /** Other pins left ⊥: they come after an undriven one, or after (or on) a combinational cycle. */
   readonly stuck: readonly string[];
+  /** Whether there is a combinational cycle: some pins would stay ⊥ even if every pin were driven. */
+  readonly cycle: boolean;
 }
 
 /** A cycle of a circuit, run one rule at a time. */
@@ -227,7 +229,21 @@ export class CircuitRun {
       // A snapped pin is the same pin as the one it is snapped onto.
       else if (!(n.kind === "wire" && pin === "i")) stuck.push(k);
     }
-    return { complete: undriven.length === 0 && stuck.length === 0, undriven, stuck };
+    return { complete: undriven.length === 0 && stuck.length === 0, undriven, stuck, cycle: stuck.length > 0 && this.hasCycle() };
+  }
+
+  /** Whether some ⊥ pins wait for each other: peel off the parts that don't wait for any other part that is left. */
+  private hasCycle(): boolean {
+    const left = new Set(this.flat.nodes.filter((n) => n.kind === "wire" || n.kind === "op").filter((n) => !this.pins.has(`${n.id}.o`)).map((n) => n.id));
+    const waits = new Map<string, string[]>();
+    for (const e of this.flat.edges) {
+      if (left.has(e.to.node) && left.has(e.from.node)) waits.set(e.to.node, [...(waits.get(e.to.node) ?? []), e.from.node]);
+    }
+    for (let before = -1; before !== left.size;) {
+      before = left.size;
+      for (const id of [...left]) if (!(waits.get(id) ?? []).some((x) => left.has(x))) left.delete(id);
+    }
+    return left.size > 0;
   }
 
   /** The registers' values next cycle, if all are known. */

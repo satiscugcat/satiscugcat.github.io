@@ -1,6 +1,7 @@
 #+title: Let's Write SystemVerilog Programs!
 #+PROPERTY: header-args:verilog :exports code
 #+PROPERTY: header-args:rust :exports code
+#+PROPERTY: header-args:C :exports code
 #+OPTIONS: ^:{}
 #+bibliography: verilog.bib
 #+HTML_HEAD_EXTRA: <link rel="stylesheet" href="/static/playground.css" />
@@ -410,9 +411,123 @@
 ** Practice Makes Perfect
    The only way to learn a programming language is to write programs in it [cite:@kernighan1988c]. Here is a series of (hopefully fun) exercises in the playground.
 *** SystemVerilog \rightarrow Circuit
+    #+ATTR_HTML: :data-exercise addsub
+    #+begin_exercise
+    Build the circuit for this module. "+ wire" and "+ expression" add the parts, and dragging from one pin to another connects them.
+
+    #+begin_src verilog
+      module addsub(input  logic [3:0] a,
+                    input  logic [3:0] b,
+                    input  logic       sub,
+                    output logic [3:0] y);
+         logic [3:0] sum, diff;
+         assign y = sub ? diff : sum;
+         assign diff = a - b;
+         assign sum = a + b;
+      endmodule
+    #+end_src
+    #+end_exercise
+
+    #+ATTR_HTML: :data-exercise increment
+    #+begin_exercise
+    #+begin_part
+    In C, src_C{x = x + 1} is a perfectly normal thing to write. Build the circuit for the module below, exactly as it is written, and run it. What happens to src_verilog{x}?
+
+    #+begin_src verilog
+      module increment(output logic [3:0] x);
+         assign x = x + 4'd1;
+      endmodule
+    #+end_src
+    #+end_part
+
+    #+begin_part
+    To know src_verilog{x}, we first have to know src_verilog{x}! That's a combinational cycle. Now change your circuit, so that src_verilog{x} really does go up by one every cycle.
+    #+end_part
+    #+end_exercise
 *** Circuit \rightarrow SystemVerilog
+    #+ATTR_HTML: :data-exercise swap
+    #+begin_exercise
+    Write the code for this circuit: two registers that swap their values every cycle.
+    #+end_exercise
 *** Specification \rightarrow Circuit
+    #+ATTR_HTML: :data-exercise rising
+    #+begin_exercise
+    #+begin_part
+    Build a circuit where src_verilog{out} is always the value that src_verilog{in} had one cycle earlier. For example (~?~ means that any value is fine):
+
+    | cycle | 0 | 1 | 2 | 3 | 4 | 5 |
+    |-------+---+---+---+---+---+---|
+    | ~in~  | 0 | 1 | 1 | 0 | 1 | 0 |
+    | ~out~ | ? | 0 | 1 | 1 | 0 | 1 |
+    #+end_part
+
+    #+begin_part
+    When a signal goes from 0 to 1, we call that a /rising edge/. Change your circuit, so that src_verilog{out} is 1 only in the cycles where src_verilog{in} is 1, but was 0 one cycle earlier:
+
+    | cycle | 0 | 1 | 2 | 3 | 4 | 5 |
+    |-------+---+---+---+---+---+---|
+    | ~in~  | 0 | 1 | 1 | 0 | 1 | 0 |
+    | ~out~ | ? | 1 | 0 | 0 | 1 | 0 |
+    #+end_part
+    #+end_exercise
 *** Specification \rightarrow SystemVerilog
+    #+ATTR_HTML: :data-exercise light
+    #+begin_exercise
+    #+begin_part
+    Each bit of src_verilog{on} is a light. Write a module where the light that is on moves one place to the left every cycle, and starts over from the right after the last one:
+
+    | cycle |    0 |    1 |    2 |    3 |    4 |
+    |-------+------+------+------+------+------|
+    | ~on~  | 0001 | 0010 | 0100 | 1000 | 0001 |
+
+    For now, assume that exactly one light is on at the start, and ignore src_verilog{rst}. (src_verilog{x << 4'd1} moves every bit of src_verilog{x} one place to the left.)
+    #+end_part
+
+    #+begin_part
+    But registers can start with /any/ value! Choose "run the circuit" and press "random state" a few times: most of the time, there isn't exactly one light on.
+
+    That's what a /reset/ is for. Change your module, so that whenever src_verilog{rst} is 1, src_verilog{on} is src_verilog{4'b0001} in the next cycle, whatever it was before:
+
+    | cycle | 0 |    1 |    2 | 3 |    4 |    5 |
+    |-------+---+------+------+---+------+------|
+    | ~rst~ | 1 |    0 |    0 | 1 |    0 |    0 |
+    | ~on~  | ? | 0001 | 0010 | ? | 0001 | 0010 |
+    #+end_part
+    #+end_exercise
+
+    #+ATTR_HTML: :data-exercise digits
+    #+begin_exercise
+    #+begin_part
+    We're going to count from 00 to 99, using two copies of one module. Start with the module: src_verilog{digit} counts from 0 to 9, going up by one every cycle, and then starts over from 0. Whenever src_verilog{rst} is 1, src_verilog{count} is 0 in the next cycle.
+    #+end_part
+
+    #+begin_part
+    Now add two ports to src_verilog{digit}:
+    + an input src_verilog{step}. src_verilog{count} only goes up if src_verilog{step} is 1, otherwise it stays the same.
+    + an output src_verilog{carry}. It is 1 when src_verilog{step} is 1 and src_verilog{count} is 9, so when the digit is about to start over.
+
+    | cycle   | 0 | 1 | 2 | 3 | 4 |
+    |---------+---+---+---+---+---|
+    | ~step~  | 1 | 0 | 1 | 1 | 0 |
+    | ~count~ | 8 | 9 | 9 | 0 | 1 |
+    | ~carry~ | 0 | 0 | 1 | 0 | 0 |
+    #+end_part
+
+    #+begin_part
+    Add this module below src_verilog{digit}, and instantiate src_verilog{digit} twice inside it:
+
+    #+begin_src verilog
+      module two_digits(input  logic       clk,
+                        input  logic       rst,
+                        output logic [3:0] tens,
+                        output logic [3:0] ones);
+
+      endmodule
+    #+end_src
+
+    src_verilog{ones} goes up every cycle, and src_verilog{tens} only goes up when src_verilog{ones} starts over. Together, they count 00, 01, 02, and so on up to 99, and then start over from 00.
+    #+end_part
+    #+end_exercise
 *** Final Challenge
     Go to [[https://nandgame.com/]][fn:nandgame]. For each challenge[fn:latches], first solve it in the website's editor itself, and then turn that
     into a functioning SystemVerilog module. Bonus points if you can just solve them in SystemVerilog code without making the circuit first! See where you find trouble,

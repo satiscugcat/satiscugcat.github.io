@@ -10,8 +10,9 @@ import { CircuitRun, describeRule, ruleTarget, splitPin } from "../simCircuit.ts
 import type { BV } from "../values.ts";
 import { bv, parseValue, randomBV, show } from "../values.ts";
 import type { Flat } from "../circuit.ts";
+import { displayName } from "../circuit.ts";
 import { Canvas } from "./canvas.ts";
-import { compile, displayName, errorView } from "./compile.ts";
+import { compile, errorView } from "./compile.ts";
 import { button, h, popover } from "./dom.ts";
 import { frame, group, topMenu } from "./frame.ts";
 import type { Frame, WindowOptions } from "./frame.ts";
@@ -83,7 +84,7 @@ export function circuitRunner(f: Frame, flat: Flat, view: CircuitView, canvas: C
     } else {
       const parts: string[] = [];
       if (out.undriven.length) parts.push(`nothing drives ${[...new Set(out.undriven.map((k) => name(splitPin(k)[0])))].join(", ")}`);
-      if (out.stuck.length) parts.push(`${out.stuck.length} pin${out.stuck.length === 1 ? " is" : "s are"} stuck at ⊥, which means a combinational cycle`);
+      if (out.cycle) parts.push("there is a combinational cycle, so some pins wait for each other forever");
       f.setStatus(`No rule applies, but not every pin is filled: ${parts.join("; ")}.`, "warn");
     }
   };

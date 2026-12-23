@@ -5,7 +5,8 @@
    syntax palette, so they read as "code-ish", not as prose. */
 
 /* Windows may use the whole column, wider than the 80-character text. */
-#content > .pg-embed {
+#content > .pg-embed,
+#content > .exercise {
   max-width: 100%;
   margin: 2rem 0 1.5rem;
 }
@@ -228,6 +229,32 @@ label.pg-group-btns { color: #8a8a8a; }
 .pg-table .pg-editable { cursor: pointer; }
 .pg-table .pg-editable:hover { background: #111; }
 
+/* Exercises: the task, above the editor or the code. */
+.exercise { margin: 2rem 0 2.5rem; }
+.pg-task { font-size: 1rem; margin-bottom: 1rem; }
+.pg-task > * { max-width: 48rem; }
+.pg-task table { border: none; border-collapse: collapse; margin: 0 0 1rem; }
+.pg-task table :is(colgroup, thead, tbody) { border: none; }
+.pg-task table :is(th, td) { border: none; padding: 0.15rem 0.8rem; text-align: center; font-weight: normal; }
+.pg-task table :is(th, td):first-child { text-align: left; padding-left: 0; border-right: 1px solid #555; }
+@media (max-width: 700px) {
+  .pg-task table { display: block; overflow-x: auto; font-size: 0.85rem; }
+  .pg-task table :is(th, td) { padding: 0.15rem 0.35rem; }
+}
+.pg-task table th { color: #bdbdbd; border-bottom: 1px solid #555; }
+.pg-task > :first-child, .pg-task > .part > :first-child { margin-top: 0; }
+/* A dot for each part: grey to come, amber now, green done. */
+.pg-dots:not(:empty) { margin-left: 0.7em; display: inline-flex; gap: 0.45em; vertical-align: 0.02em; }
+.pg-btn.pg-dot-btn { width: 0.75em; height: 0.75em; padding: 0; border: 2px solid #676e95; border-radius: 50%; }
+.pg-btn.pg-dot-btn:hover { background: #000; }
+.pg-btn.pg-dot-btn:disabled { cursor: default; }
+.pg-btn.pg-dot-at { border-color: #ffcb6b; }
+.pg-btn.pg-dot-done, .pg-btn.pg-dot-done:hover { background: #c3e88d; }
+.pg-btn.pg-dot-done:not(.pg-dot-at) { border-color: #c3e88d; }
+.pg-result:not(:empty) { margin-top: 0.7rem; }
+.pg-run-table { width: auto; }
+.pg-table .pg-wrong { color: #f07178; background: rgba(240, 113, 120, 0.2); }
+
 /* The editor. */
 .pg-editor-bg { fill: #000; }
 /* Kept to the left, so that it stays put under the pointer when it grows. */
@@ -289,6 +316,7 @@ label.pg-group-btns { color: #8a8a8a; }
 .pg-tab-on { border-color: #fff; background: #fff; color: #000; }
 .pg-workbench .pg-frame { font-size: inherit; }
 .pg-workbench .pg-canvas-area { max-height: none; height: 62vh; }
+.pg-workbench .pg-figure .pg-canvas-area { height: auto; }
 .pg-workbench .pg-code { max-height: 50vh; }
 .pg-source-box { margin: 0 0 1.4rem; }
 .pg-source-box summary { cursor: pointer; color: #bdbdbd; margin-bottom: 0.4rem; }

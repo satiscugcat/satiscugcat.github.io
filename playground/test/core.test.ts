@@ -111,6 +111,11 @@ test("a combinational cycle leaves pins at ⊥ in both engines", () => {
   assert.equal(out.complete, false);
   assert.equal(out.undriven.length, 0);
   assert.ok(out.stuck.includes("w:y.o"));
+  assert.equal(out.cycle, true);
+  // Pins after an undriven wire stay ⊥ too, but that isn't a cycle.
+  const undriven = new CircuitRun(flatten(construct(design(`module m(output logic y); logic p, q; assign q = p; assign y = ~q; endmodule`)).lib), new Map(), new Map());
+  undriven.run();
+  assert.deepEqual([undriven.outcome().undriven, undriven.outcome().cycle], [["w:p.i"], false]);
 });
 
 test("reset works from either state of the toggle", () => {
