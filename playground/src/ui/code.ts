@@ -3,10 +3,13 @@
 // hover callbacks reporting the offset under the pointer.
 
 import type { Span } from "../ast.ts";
+import { RESERVED } from "../keywords.ts";
 import { h } from "./dom.ts";
 
-const KEYWORDS = new Set(["module", "endmodule", "input", "output", "assign", "always_ff", "posedge", "begin", "end"]);
-const TYPES = new Set(["logic"]);
+/** The words that the page (Emacs's verilog-mode) colours like types; it gives the other reserved words one colour. */
+const TYPES = new Set(["input", "output", "logic", "begin", "end", "or"]);
+/** After these come the names being declared, up to the end of the declaration. */
+const DECLARE = new Set(["input", "output", "logic"]);
 
 interface Seg {
   start: number;
@@ -14,26 +17,41 @@ interface Seg {
   el: HTMLSpanElement;
 }
 
-/** The parts of the code that have a colour, in order. */
+/** The parts of the code that have a colour, in order: the same ones as on the page. */
 export function classify(src: string): { start: number; end: number; cls: string }[] {
   const out: { start: number; end: number; cls: string }[] = [];
-  const re = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|(\d*'[bdhBDH][0-9a-fA-F_]+|\b\d+\b)|([A-Za-z_][A-Za-z0-9_$]*)/g;
+  const re = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|(\d*'[bdhBDH][0-9a-fA-F_]+|\b\d+\b)|([A-Za-z_][A-Za-z0-9_$]*)|[@;)=[\]]/g;
   let m: RegExpExecArray | null;
-  let afterModule = false;
+  let named = false; // after module, or the module of an instantiation: a name comes next
+  let declaring = false;
+  let inRange = false;
   while ((m = re.exec(src))) {
+    const [text, comment, number, w] = m;
     const start = m.index;
-    const end = start + m[0].length;
-    if (m[1]) out.push({ start, end, cls: "org-comment" });
-    else if (m[2]) out.push({ start, end, cls: "org-constant" });
-    else if (m[3]) {
-      const w = m[3];
-      if (afterModule) {
-        out.push({ start, end, cls: "org-function-name" });
-        afterModule = false;
-      } else if (KEYWORDS.has(w)) {
-        out.push({ start, end, cls: "org-keyword" });
-        afterModule = w === "module";
-      } else if (TYPES.has(w)) out.push({ start, end, cls: "org-type" });
+    const end = start + text.length;
+    const colour = (cls: string) => out.push({ start, end, cls });
+    if (comment) colour("org-comment");
+    else if (number) continue;
+    else if (text === "@") colour("org-type");
+    else if (text === "[" || text === "]") inRange = text === "[";
+    else if (!w) declaring = false;
+    else if (named) {
+      colour("org-function-name");
+      named = false;
+    } else if (RESERVED.has(w)) {
+      colour(TYPES.has(w) ? "org-type" : "org-keyword");
+      named = w === "module";
+      declaring = DECLARE.has(w);
+    } else if (/(^|[^\w$])\.$/.test(src.slice(Math.max(0, start - 2), start))) colour("org-function-name");
+    else if (declaring) {
+      if (!inRange) colour("org-variable-name");
+    } else {
+      // MODULE NAME ( ...
+      const name = /^\s+([A-Za-z_][A-Za-z0-9_$]*)\s*\(/.exec(src.slice(end, end + 200))?.[1];
+      if (name !== undefined && !RESERVED.has(name)) {
+        colour("org-type");
+        named = true;
+      }
     }
   }
   return out;

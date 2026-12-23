@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { eraseBracket, indent, newLine, typeBracket, typeEnd } from "../src/typing.ts";
+import { classify } from "../src/ui/code.ts";
 
 test("Tab indents by three spaces, and Shift+Tab takes them back", () => {
   // The selection is between the bars; one bar is just the cursor.
@@ -84,4 +85,13 @@ test("a typed end goes back to its begin, and an endmodule to its module", () =>
   assert.equal(go("module m;\n   a;\n   en", "d"), "as usual");
   assert.equal(go("   f begin\n   en", "d"), "as usual");
   assert.equal(go("   f begin\n      x_en", "d"), "as usual");
+});
+
+test("code has the colours it has on the page", () => {
+  const colours = (src: string) => classify(src).map((t) => `${src.slice(t.start, t.end)}:${t.cls.replace("org-", "")}`).join(" ");
+  assert.equal(colours("counter C1(.clk(clock), .n(4'd9));"), "counter:type C1:function-name clk:function-name n:function-name");
+  assert.equal(colours("module counter (input logic clk);"), "module:keyword counter:function-name input:type logic:type clk:variable-name");
+  assert.equal(colours("logic [n-1:0] a, b; assign a = b;"), "logic:type a:variable-name b:variable-name assign:keyword");
+  assert.equal(colours("assign y = a & (b);"), "assign:keyword");
+  assert.equal(colours("always_ff @(posedge clk) x <= y; // counter C1("), "always_ff:keyword @:type posedge:keyword // counter C1(:comment");
 });

@@ -156,6 +156,13 @@ nav.js calls its `siteQuote' again to pick a new one after each page change."
 ;; asm-mode, which colours asm src blocks, takes `;' as the comment marker;
 ;; RISC-V (and GNU as generally) uses `#'.
 (setq asm-comment-char ?#)
+;; verilog-mode colours an instance's name and its ports, but not the module
+;; it is an instance of: colour that like a type.  Keywords already have a
+;; colour by then, and keep it.
+(font-lock-add-keywords
+ 'verilog-mode
+ '(("^[ \t]*\\([a-zA-Z_][a-zA-Z0-9_$]*\\)[ \t]+[a-zA-Z_][a-zA-Z0-9_$]*[ \t]*(" 1 font-lock-type-face))
+ 'append)
 
 ;; Diagrams: a `latex' src block with `:file NAME.svg :exports results' is
 ;; drawn by LaTeX when the page is built, and the page shows the picture.
