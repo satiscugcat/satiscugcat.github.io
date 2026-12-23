@@ -121,13 +121,13 @@ class Checker {
     }
   }
 
-  run(): Design {
+  run(top?: string): Design {
     for (const name of this.parsed.keys()) this.module(name, null);
-    // The root is a module no other module instantiates (the last one, if several).
+    // The top module is the chosen one, or else a module no other module instantiates (the last one, if several).
     const used = new Set<string>();
     for (const m of this.done.values()) for (const s of m.stmts) if (s.k === "inst") used.add(s.module);
     const roots = [...this.parsed.keys()].filter((n) => !used.has(n));
-    const root = roots[roots.length - 1];
+    const root = top !== undefined && this.done.has(top) ? top : roots[roots.length - 1];
     if (root === undefined) throw new SvError("every module is instantiated by another one", { start: 0, end: 0 });
     return { src: this.src, modules: this.done, root, warnings: this.warnings };
   }
@@ -413,8 +413,9 @@ function readSet(stmts: readonly TStmt[]): Set<string> {
   return out;
 }
 
-export function check(src: string, mods: readonly Module[]): Design {
-  return new Checker(src, mods).run();
+/** Checks a design. `top` names its top module; if there is no such module, one is picked. */
+export function check(src: string, mods: readonly Module[], top?: string): Design {
+  return new Checker(src, mods).run(top);
 }
 
 /** Checks one expression against a table of signal widths (for the circuit editor). */

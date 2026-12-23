@@ -17,8 +17,13 @@ import { Canvas } from "./canvas.ts";
 import { CodePanel } from "./code.ts";
 import { compile, errorView } from "./compile.ts";
 import { button, h, popover } from "./dom.ts";
-import { frame, group } from "./frame.ts";
-import type { Frame } from "./frame.ts";
+import { frame, group, topMenu } from "./frame.ts";
+import type { Frame, WindowOptions } from "./frame.ts";
+
+/** The ports of an instance that have no value yet, as a sentence (or nothing). */
+function still(missing: readonly string[]): string {
+  return missing.length ? ` Still ⊥: ${missing.join(", ")}.` : "";
+}
 
 function describe(e: Event): string {
   const where = e.path ? ` (in ${displayKey(e.path).slice(0, -1)})` : "";
@@ -35,9 +40,9 @@ function describe(e: Event): string {
         : `${what}${where}: the right-hand side is ${literal(e.value!)}; note it as ${e.name}'s next value.`;
     }
     case "enter":
-      return `${e.instance}: enter the submodule${where}` + (e.wrote.length ? `, writing down ${e.wrote.join(", ")}.` : ". None of its inputs can be evaluated yet.");
+      return `${e.instance}: enter the submodule${where}` + (e.wrote.length ? `, writing down ${e.wrote.join(", ")}.` : ".") + still(e.missing);
     case "leave":
-      return `Back out of ${e.instance}` + (e.wrote.length ? `: copy ${e.wrote.join(", ")} from its outputs.` : ": none of its outputs are known yet.");
+      return `Back out of ${e.instance}` + (e.wrote.length ? `: copy ${e.wrote.join(", ")} from its outputs.` : ".") + still(e.missing);
     case "iteration":
       return e.learned
         ? `End of iteration ${e.iteration}: we learned something, so go through the body again.`
@@ -113,9 +118,9 @@ function rows(d: Design): { path: string; title: string; rows: Row[] }[] {
   return out;
 }
 
-export function codeWindow(src: string, opts: { expand?: () => void; close?: () => void } = {}): Frame {
+export function codeWindow(src: string, opts: WindowOptions = {}): Frame {
   const f = frame("SystemVerilog execution", opts);
-  const c = compile(src);
+  const c = compile(src, opts.top);
   if ("message" in c) {
     f.body.append(errorView(src, c));
     f.setStatus("The code has an error, so it can't run.", "error");
@@ -181,7 +186,7 @@ export function codeWindow(src: string, opts: { expand?: () => void; close?: () 
     code.arrow(at);
     const last = run.events[run.events.length - 1];
     code.mark("pg-mark-current", last && last.k !== "iteration" ? [last.span] : []);
-    envEl.textContent = `Environment: ${["top", ...run.stack.slice(1).map((s) => s.path.split("/").slice(-2, -1)[0]!)].join(" › ")}   ·   iteration ${run.iteration}`;
+    envEl.textContent = `Environment: ${[design.root, ...run.stack.slice(1).map((s) => s.path.split("/").slice(-2, -1)[0]!)].join(" › ")}   ·   iteration ${run.iteration}`;
     cycleLabel.textContent = `cycle ${cycle}`;
     view.setValues(circuitPins(flat, run));
   };
@@ -253,6 +258,7 @@ export function codeWindow(src: string, opts: { expand?: () => void; close?: () 
       }),
       cycleLabel,
     ),
+    ...topMenu(design, opts),
   );
   restart();
   return f;

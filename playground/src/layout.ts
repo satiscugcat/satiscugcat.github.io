@@ -2,6 +2,9 @@
 // flows rightwards in columns, and connections that go back (out of a
 // register, or around a combinational cycle) loop over the top.
 //
+// Pins are vertices and wires are edges, so lines never branch: the wires that
+// start at the same pin fan out from it, each on its own.
+//
 // The steps are the usual layered ones: break cycles, give every node a
 // column, put a waypoint in each column a long connection crosses, order each
 // column to cut crossings, place the nodes, then route the connections
@@ -17,6 +20,8 @@ const LAYER_GAP = 30;
 const TRACK = 9;
 const NODE_GAP = 20;
 const LANE = 12;
+/** How far apart wires leave a pin that several of them start at. */
+export const FAN = 10;
 const GROUP_PAD = 16;
 const GROUP_HEAD = 20;
 
@@ -32,6 +37,8 @@ export interface PlacedNode {
   readonly y: number;
   readonly w: number;
   readonly h: number;
+  /** For a submodule box: the small drawing it has room for. */
+  readonly inside?: Inside;
 }
 
 export interface Route {
@@ -61,8 +68,6 @@ export interface Drawing {
   readonly groups: readonly PlacedGroup[];
   /** Pin positions, by pin key ("node.pin"). */
   readonly pins: ReadonlyMap<string, Pt & { readonly side: "l" | "r" | "b" }>;
-  /** Junction dots, where a connection branches. */
-  readonly dots: readonly Pt[];
   readonly width: number;
   readonly height: number;
 }
@@ -71,8 +76,60 @@ export function textWidth(s: string, size = FONT): number {
   return [...s].length * size * 0.6;
 }
 
-/** A node's size and where its pins are, relative to its top-left corner. */
-export function geometry(n: Node): { w: number; h: number; pins: Map<string, Pt & { side: "l" | "r" | "b" }> } {
+/** The space left empty around a drawing. */
+export const PAD = 14;
+
+/** The small drawing of a module's circuit that goes in a submodule box. */
+export interface Inside {
+  /** Its size in the box, and how much smaller than itself it is drawn. */
+  readonly w: number;
+  readonly h: number;
+  readonly scale: number;
+  /** Where its port wires' outer pins are, relative to its top-left corner. */
+  readonly ports: ReadonlyMap<string, Pt>;
+}
+
+const BOX_HEAD = 26;
+const ROW = 20;
+
+export interface BoxRow {
+  readonly name: string;
+  /** Relative to the top of the box. */
+  readonly y: number;
+}
+
+/** The heights of a submodule box's pins: level with the port wires of the
+ *  drawing inside, if there is one, but never too close to read their names. */
+export function boxRows(n: Node & { kind: "inst" }, inside?: Inside): { ins: BoxRow[]; outs: BoxRow[]; clocks: BoxRow[] } {
+  const names = (dir: "input" | "output", clock: boolean) => n.ports.filter((p) => p.dir === dir && p.clock === clock).map((p) => p.name);
+  const level = (name: string) => BOX_HEAD + (inside?.ports.get(name)?.y ?? 0);
+  const rows = (list: string[]): BoxRow[] => {
+    if (!inside) return list.map((name, i) => ({ name, y: BOX_HEAD + 4 + i * ROW }));
+    let y = BOX_HEAD + 12 - ROW;
+    return [...list].sort((a, b) => level(a) - level(b)).map((name) => ({ name, y: (y = Math.max(level(name), y + ROW)) }));
+  };
+  const ins = rows(names("input", false));
+  const last = ins[ins.length - 1]?.y ?? BOX_HEAD + 4 - ROW;
+  return { ins, outs: rows(names("output", false)), clocks: names("input", true).map((name, i) => ({ name, y: last + (i + 1) * ROW })) };
+}
+
+/** How far a submodule box's port names reach in from its left and right edges. */
+function portNames(n: Node & { kind: "inst" }): { left: number; right: number } {
+  const reach = (names: string[], extra: number) => Math.max(0, ...names.map((s) => textWidth(s, 12) + extra));
+  return {
+    left: Math.max(reach(inputPins(n).map((p) => p.label), 5), reach(n.ports.filter((p) => p.clock).map((p) => p.name), 11)),
+    right: reach(outputPins(n).map((p) => p.label), 5),
+  };
+}
+
+/** Where the small drawing goes in its box, relative to the box's top-left corner. */
+export function insideAt(n: Node & { kind: "inst" }): Pt {
+  return { x: portNames(n).left + 12, y: BOX_HEAD };
+}
+
+/** A node's size and where its pins are, relative to its top-left corner.
+ *  A submodule box can have room for a small drawing of its `inside`. */
+export function geometry(n: Node, inside?: Inside): { w: number; h: number; pins: Map<string, Pt & { side: "l" | "r" | "b" }> } {
   const pins = new Map<string, Pt & { side: "l" | "r" | "b" }>();
   let w: number;
   let h: number;
@@ -108,8 +165,8 @@ export function geometry(n: Node): { w: number; h: number; pins: Map<string, Pt 
       } else {
         const ins = inputPins(n);
         w = Math.max(34, textWidth(opLabel(n.op)) + 18);
-        h = Math.max(30, ins.length * 18 + 10);
-        ins.forEach((p, i) => pins.set(p.pin, { x: 0, y: (h * (i + 1)) / (ins.length + 1), side: "l" }));
+        h = Math.max(30, ins.length * 20 + 10);
+        ins.forEach((p, i) => pins.set(p.pin, { x: 0, y: 15 + i * 20, side: "l" }));
         pins.set("o", { x: w, y: h / 2, side: "r" });
       }
       break;
@@ -124,9 +181,16 @@ export function geometry(n: Node): { w: number; h: number; pins: Map<string, Pt 
       const title = `${n.name}: ${n.module}`;
       w = Math.max(textWidth(title) + 20, lw + rw + 36);
       const rows = Math.max(left.length, outs.length, 1);
-      h = 26 + rows * 20;
-      ins.forEach((p, i) => pins.set(p.pin, { x: 0, y: 30 + i * 20, side: "l" }));
-      outs.forEach((p, i) => pins.set(p.pin, { x: w, y: 30 + i * 20, side: "r" }));
+      h = BOX_HEAD + rows * 20;
+      if (inside) {
+        const names = portNames(n);
+        w = Math.max(textWidth(title) + 20, names.left + inside.w + names.right + 24);
+        h = Math.max(h, BOX_HEAD + inside.h + 10);
+      }
+      const at = boxRows(n, inside);
+      for (const r of at.ins) pins.set(r.name, { x: 0, y: r.y, side: "l" });
+      for (const r of at.outs) pins.set(r.name, { x: w, y: r.y, side: "r" });
+      h = Math.max(h, ...[...at.ins, ...at.outs, ...at.clocks].map((r) => r.y + 12));
       break;
     }
   }
@@ -139,6 +203,7 @@ interface LNode {
   kind: "node" | "group" | "dummy";
   node?: Node;
   sub?: Drawing;
+  inside?: Inside;
   group?: { path: string; label: string; origin?: number };
   w: number;
   h: number;
@@ -164,6 +229,8 @@ interface LEdge {
 export interface LayoutOptions {
   /** Draw submodules opened up (true) or as closed boxes (false). */
   readonly open: boolean;
+  /** The small drawing to leave room for in a closed box, if any. */
+  readonly inside?: (module: string) => Inside;
 }
 
 export function layout(lib: Library, opts: LayoutOptions): Drawing {
@@ -202,10 +269,11 @@ function layoutModule(lib: Library, name: string, prefix: string, opts: LayoutOp
       nodes.set(id, g);
       for (const k of pins.keys()) pinOwner.set(k, id);
     } else {
-      const geo = geometry(n);
+      const inside = n.kind === "inst" ? opts.inside?.(n.module) : undefined;
+      const geo = geometry(n, inside);
       const pins = new Map<string, Pt & { side: "l" | "r" | "b" }>();
       for (const [p, pos] of geo.pins) pins.set(`${id}.${p}`, pos);
-      nodes.set(id, { id, kind: "node", node: { ...n, id }, w: geo.w, h: geo.h, pins, layer: 0, order: 0, x: 0, y: 0 });
+      nodes.set(id, { id, kind: "node", node: { ...n, id }, ...(inside ? { inside } : {}), w: geo.w, h: geo.h, pins, layer: 0, order: 0, x: 0, y: 0 });
       for (const k of pins.keys()) pinOwner.set(k, id);
     }
     order.push(id);
@@ -345,7 +413,7 @@ function layoutModule(lib: Library, name: string, prefix: string, opts: LayoutOp
     const chain = chains.get(e.id)!;
     const add = (ch: number) => {
       if (!sources.has(ch)) sources.set(ch, new Set());
-      sources.get(ch)!.add(e.from + (e.back ? "~back" : ""));
+      sources.get(ch)!.add(e.id);
     };
     if (e.back) {
       add(nodes.get(e.fromNode)!.layer + 1);
@@ -425,18 +493,17 @@ function layoutModule(lib: Library, name: string, prefix: string, opts: LayoutOp
 
   // 7. Back connections run in lanes above everything.
   const backs = edges.filter((e) => e.back);
-  const backSources = [...new Set(backs.map((e) => e.from))];
-  const lanes = backSources.length;
+  const lanes = backs.length;
   const minY = Math.min(0, ...all.map((n) => n.y));
   const top = 4 + lanes * LANE + (lanes ? 8 : 0);
   for (const n of all) n.y += top - minY;
   const height = Math.max(...all.map((n) => n.y + n.h), top) + 6;
 
-  // 8. Routes. Each column gap has tracks; connections from one pin share a track.
+  // 8. Routes. Each column gap has a track for each connection that bends there.
   const trackX = new Map<string, number>();
   const used = new Map<number, number>();
-  const track = (ch: number, src: string): number => {
-    const k = `${ch}|${src}`;
+  const track = (ch: number, id: string): number => {
+    const k = `${ch}|${id}`;
     const got = trackX.get(k);
     if (got !== undefined) return got;
     const i = used.get(ch) ?? 0;
@@ -452,17 +519,34 @@ function layoutModule(lib: Library, name: string, prefix: string, opts: LayoutOp
     return { x: n.x + p.x, y: n.y + p.y };
   };
   const routes: Route[] = [];
-  const orderedEdges = [...edges].sort((a, b) => absPin(a.from).y - absPin(b.from).y);
+  const siblings = new Map<string, LEdge[]>();
+  for (const e of edges) siblings.set(e.from, [...(siblings.get(e.from) ?? []), e]);
+  const fans = new Map<string, number>();
+  for (const es of siblings.values()) {
+    const heading = (e: LEdge): number => {
+      if (e.back) return -Infinity;
+      const next = nodes.get(chains.get(e.id)![1]!)!;
+      if (next.kind === "dummy") return next.y;
+      return next.pins.get(e.to)!.side === "b" ? next.y + next.h + 8 : absPin(e.to).y;
+    };
+    for (const [id, k] of fan(es.map((e) => ({ id: e.id, dy: heading(e) - absPin(e.from).y })))) fans.set(id, k);
+  }
+  // Of the wires from one pin, the outer ones bend first, so that they don't cross.
+  const orderedEdges = [...edges].sort(
+    (a, b) => absPin(a.from).y - absPin(b.from).y || Math.abs(fans.get(b.id)!) - Math.abs(fans.get(a.id)!),
+  );
   for (const e of orderedEdges) {
-    const a = absPin(e.from);
+    const pin = absPin(e.from);
+    const k = fans.get(e.id)!;
+    const a = k === 0 ? pin : { x: pin.x + FAN, y: pin.y + k * FAN };
     const b = absPin(e.to);
     const toNode = nodes.get(e.toNode)!;
     const toSide = toNode.pins.get(e.to)!.side;
-    const pts: Pt[] = [a];
+    const pts: Pt[] = [pin, a];
     if (e.back) {
-      const lane = 4 + backSources.indexOf(e.from) * LANE;
-      const x1 = track(nodes.get(e.fromNode)!.layer + 1, e.from + "~back");
-      const x2 = track(toNode.layer, e.from + "~back");
+      const lane = 4 + backs.indexOf(e) * LANE;
+      const x1 = track(nodes.get(e.fromNode)!.layer + 1, `${e.id}~out`);
+      const x2 = track(toNode.layer, `${e.id}~in`);
       pts.push({ x: x1, y: a.y }, { x: x1, y: lane }, { x: x2, y: lane });
       if (toSide === "b") pts.push({ x: x2, y: height }, { x: b.x, y: height }, b);
       else pts.push({ x: x2, y: b.y }, b);
@@ -474,14 +558,14 @@ function layoutModule(lib: Library, name: string, prefix: string, opts: LayoutOp
         const last = i + 1 === chain.length;
         const ty = last ? (toSide === "b" ? cur.y : b.y) : n.y;
         if (ty !== cur.y) {
-          const tx = track(nodes.get(chain[i - 1]!)!.layer + 1, e.from);
+          const tx = track(nodes.get(chain[i - 1]!)!.layer + 1, e.id);
           pts.push({ x: tx, y: cur.y }, { x: tx, y: ty });
         }
         if (last) {
           if (toSide === "b") {
             // Into a pin underneath (a multiplexer's select): along, then up.
             const below = n.y + n.h + 8;
-            const tx = track(nodes.get(chain[i - 1]!)!.layer + 1, e.from);
+            const tx = track(nodes.get(chain[i - 1]!)!.layer + 1, e.id);
             if (pts[pts.length - 1]!.x !== tx) pts.push({ x: tx, y: cur.y });
             pts.push({ x: tx, y: below }, { x: b.x, y: below }, b);
           } else pts.push(b);
@@ -499,10 +583,9 @@ function layoutModule(lib: Library, name: string, prefix: string, opts: LayoutOp
   const groups: PlacedGroup[] = [];
   const pins = new Map<string, Pt & { side: "l" | "r" | "b" }>();
   const allRoutes: Route[] = [...routes];
-  const dots: Pt[] = [];
   for (const n of all) {
     if (n.kind === "node") {
-      placed.push({ node: n.node!, x: n.x, y: n.y, w: n.w, h: n.h });
+      placed.push({ node: n.node!, x: n.x, y: n.y, w: n.w, h: n.h, ...(n.inside ? { inside: n.inside } : {}) });
       for (const [k, p] of n.pins) pins.set(k, { x: n.x + p.x, y: n.y + p.y, side: p.side });
     } else if (n.kind === "group") {
       const dx = n.x + GROUP_PAD;
@@ -514,14 +597,12 @@ function layoutModule(lib: Library, name: string, prefix: string, opts: LayoutOp
       for (const s of sub.groups) groups.push({ ...s, x: s.x + dx, y: s.y + dy });
       for (const [k, p] of sub.pins) pins.set(k, { x: p.x + dx, y: p.y + dy, side: p.side });
       for (const r of sub.routes) allRoutes.push({ ...r, points: r.points.map((p) => ({ x: p.x + dx, y: p.y + dy })) });
-      for (const d of sub.dots) dots.push({ x: d.x + dx, y: d.y + dy });
     }
   }
-  dots.push(...junctions(routes));
-  return { nodes: placed, routes: allRoutes, groups, pins, dots, width, height };
+  return { nodes: placed, routes: allRoutes, groups, pins, width, height };
 }
 
-function simplify(pts: Pt[]): Pt[] {
+export function simplify(pts: readonly Pt[]): Pt[] {
   const out: Pt[] = [];
   for (const p of pts) {
     const last = out[out.length - 1];
@@ -536,48 +617,19 @@ function simplify(pts: Pt[]): Pt[] {
   return out;
 }
 
-/** Points where connections from the same pin part ways. */
-function junctions(routes: readonly Route[]): Pt[] {
-  const bySource = new Map<string, Route[]>();
-  for (const r of routes) {
-    const l = bySource.get(r.from);
-    if (l) l.push(r);
-    else bySource.set(r.from, [r]);
-  }
-  const dots: Pt[] = [];
-  for (const rs of bySource.values()) {
-    if (rs.length < 2) continue;
-    // Split every route into unit pieces between the points any of them bends at.
-    const pts = new Set<string>();
-    for (const r of rs) for (const p of r.points) pts.add(`${p.x},${p.y}`);
-    const coords = [...pts].map((s) => s.split(",").map(Number) as [number, number]);
-    const degree = new Map<string, Set<string>>();
-    const link = (a: string, b: string) => {
-      if (!degree.has(a)) degree.set(a, new Set());
-      if (!degree.has(b)) degree.set(b, new Set());
-      degree.get(a)!.add(b);
-      degree.get(b)!.add(a);
-    };
-    for (const r of rs) {
-      for (let i = 0; i + 1 < r.points.length; i++) {
-        const p = r.points[i]!;
-        const q = r.points[i + 1]!;
-        const on = coords
-          .filter(([x, y]) =>
-            (p.x === q.x && x === p.x && y >= Math.min(p.y, q.y) && y <= Math.max(p.y, q.y)) ||
-            (p.y === q.y && y === p.y && x >= Math.min(p.x, q.x) && x <= Math.max(p.x, q.x)))
-          .sort((u, v) => (p.x === q.x ? (u[1] - v[1]) * Math.sign(q.y - p.y) : (u[0] - v[0]) * Math.sign(q.x - p.x)));
-        for (let j = 0; j + 1 < on.length; j++) link(on[j]!.join(","), on[j + 1]!.join(","));
-      }
-    }
-    for (const [k, ns] of degree) {
-      if (ns.size >= 3) {
-        const [x, y] = k.split(",").map(Number) as [number, number];
-        dots.push({ x, y });
-      }
-    }
-  }
-  return dots;
+/** How the wires that start at one pin fan out: for each, how many steps up (-)
+ *  or down (+) it leaves, given how far up or down it is heading. */
+export function fan(wires: readonly { readonly id: string; readonly dy: number }[]): Map<string, number> {
+  const out = new Map<string, number>();
+  if (wires.length === 1) return out.set(wires[0]!.id, 0);
+  const sorted = [...wires].sort((a, b) => a.dy - b.dy);
+  const up = sorted.filter((w) => w.dy < -0.5);
+  const down = sorted.filter((w) => w.dy >= -0.5);
+  // One can go straight on.
+  if (down[0] && down[0].dy <= 0.5) out.set(down.shift()!.id, 0);
+  up.forEach((w, i) => out.set(w.id, i - up.length));
+  down.forEach((w, i) => out.set(w.id, i + 1));
+  return out;
 }
 
 export { pinKey };

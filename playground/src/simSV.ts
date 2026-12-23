@@ -83,8 +83,8 @@ interface Frame {
 
 export type Event =
   | { readonly k: "assign" | "nb"; readonly path: string; readonly span: Span; readonly name: string; readonly result: "wrote" | "known" | "unknown"; readonly value?: BV; readonly missing: readonly string[] }
-  | { readonly k: "enter"; readonly path: string; readonly span: Span; readonly instance: string; readonly wrote: readonly string[] }
-  | { readonly k: "leave"; readonly path: string; readonly span: Span; readonly instance: string; readonly wrote: readonly string[] }
+  | { readonly k: "enter"; readonly path: string; readonly span: Span; readonly instance: string; readonly wrote: readonly string[]; readonly missing: readonly string[] }
+  | { readonly k: "leave"; readonly path: string; readonly span: Span; readonly instance: string; readonly wrote: readonly string[]; readonly missing: readonly string[] }
   | { readonly k: "iteration"; readonly path: string; readonly span: Span; readonly iteration: number; readonly learned: boolean };
 
 /** Every register of the design, by table key, with its width. */
@@ -174,13 +174,15 @@ export class CodeRun {
         case "inst": {
           const sub = `${f.path}${s.name.name}/`;
           const wrote: string[] = [];
+          const missing: string[] = [];
           for (const c of s.conns) {
             if (c.dir !== "input" || c.clock) continue;
             const v = evaluate(c.expr!, get);
-            if (v !== undefined && this.write(key(sub, c.port), v)) wrote.push(c.port);
+            if (v === undefined) missing.push(c.port);
+            else if (this.write(key(sub, c.port), v)) wrote.push(c.port);
           }
           this.stack.push({ module: this.design.modules.get(s.module)!, path: sub, pc: 0, via: s });
-          ev = { k: "enter", path: f.path, span: s.span, instance: s.name.name, wrote };
+          ev = { k: "enter", path: f.path, span: s.span, instance: s.name.name, wrote, missing };
           break;
         }
       }
@@ -189,12 +191,14 @@ export class CodeRun {
       this.stack.pop();
       const parent = this.frame;
       const wrote: string[] = [];
+      const missing: string[] = [];
       for (const c of f.via.conns) {
         if (c.dir !== "output") continue;
         const v = this.table.get(key(f.path, c.port));
-        if (v !== undefined && this.write(key(parent.path, c.target!.name), v)) wrote.push(c.target!.name);
+        if (v === undefined) missing.push(c.port);
+        else if (this.write(key(parent.path, c.target!.name), v)) wrote.push(c.target!.name);
       }
-      ev = { k: "leave", path: parent.path, span: f.via.span, instance: f.via.name.name, wrote };
+      ev = { k: "leave", path: parent.path, span: f.via.span, instance: f.via.name.name, wrote, missing };
     } else {
       // The end of the root's body: one iteration done.
       const learned = this.learned;

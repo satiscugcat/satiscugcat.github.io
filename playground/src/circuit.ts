@@ -32,7 +32,8 @@ export type Node =
   | (NodeBase & { readonly kind: "wire"; readonly name: string; readonly w: number; readonly role: "input" | "output" | "internal" })
   | (NodeBase & { readonly kind: "op"; readonly op: OpKind; readonly ins: readonly number[]; readonly w: number })
   | (NodeBase & { readonly kind: "const"; readonly v: BV; readonly text: string })
-  | (NodeBase & { readonly kind: "reg"; readonly w: number })
+  /** Registers built from code have no name of their own: they are called after the signal they hold. */
+  | (NodeBase & { readonly kind: "reg"; readonly w: number; readonly name?: string })
   | (NodeBase & { readonly kind: "inst"; readonly module: string; readonly name: string; readonly ports: readonly PortInfo[] });
 
 export interface PinRef {

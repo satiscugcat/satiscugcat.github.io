@@ -7,7 +7,7 @@
 import type { Node } from "./circuit.ts";
 import { opLabel } from "./circuit.ts";
 import type { Drawing, PlacedNode, Pt, Route } from "./layout.ts";
-import { FONT } from "./layout.ts";
+import { boxRows, FONT, insideAt, PAD, textWidth } from "./layout.ts";
 import type { BV } from "./values.ts";
 import { show } from "./values.ts";
 
@@ -47,6 +47,25 @@ export function busMark(parent: Element, p: Pt, w: number): void {
   text(parent, p.x + 5, p.y - 5, String(w), "pg-buswidth", "start");
 }
 
+/** A connection's arrow and, for a bus, its width. */
+export function marks(parent: Element, points: readonly Pt[], w: number): void {
+  const segs = points.slice(1).map((q, i) => [points[i]!, q] as const);
+  const size = ([p, q]: readonly [Pt, Pt]) => Math.abs(q.x - p.x) + Math.abs(q.y - p.y);
+  const flat = segs.filter(([p, q]) => p.y === q.y);
+  const bus = w > 1 ? flat.find((s) => size(s) >= 22) : undefined;
+  // The arrow goes on the last horizontal piece long enough to hold one, unless the bus mark is in its place.
+  const free = (s: readonly [Pt, Pt]) => size(s) >= 16 && !(s === bus && Math.abs(size(s) / 2 - 20) < 10);
+  const seg = flat.filter(free).pop() ?? segs.filter(free).pop() ?? segs[segs.length - 1];
+  // If there is only one short piece, they share it.
+  const share = bus !== undefined && seg === bus && !free(bus);
+  if (bus) busMark(parent, { x: bus[0].x + Math.sign(bus[1].x - bus[0].x) * (share ? size(bus) * 0.3 : 20), y: bus[0].y }, w);
+  if (seg) {
+    const [p, q] = seg;
+    const t = share ? 0.75 : 0.5;
+    arrow(parent, { x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t }, q.x - p.x, q.y - p.y);
+  }
+}
+
 function routePath(r: Route): string {
   return r.points.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y}`).join(" ");
 }
@@ -56,6 +75,52 @@ export type Visibility = "hidden" | "shown" | "new";
 export interface ViewOptions {
   /** Show a value tag at every pin. */
   readonly values: boolean;
+  /** The port wires go on outside this drawing, as in a submodule box. */
+  readonly joined?: boolean;
+  /** Draw the edge of the module's box around the circuit, with its ports on it. */
+  readonly outline?: { readonly name: string; readonly clock: string | null };
+}
+
+/** How far a module's outline is from its circuit. */
+const EDGE = 16;
+
+function portWires(d: Drawing, role: "input" | "output"): { name: string; at: Pt }[] {
+  return d.nodes.flatMap(({ node: n }) =>
+    n.kind === "wire" && n.role === role ? [{ name: n.name, at: d.pins.get(`${n.id}.${role === "input" ? "i" : "o"}`)! }] : [],
+  );
+}
+
+/** The space an outline takes up around its circuit, its port names included. */
+function outlineRoom(d: Drawing, clock: string | null): { left: number; right: number; top: number; bottom: number } {
+  const room = (names: string[]) => EDGE + 8 + Math.max(0, ...names.map((n) => textWidth(n)));
+  return {
+    left: room([...portWires(d, "input").map((p) => p.name), ...(clock === null ? [] : [clock])]),
+    right: room(portWires(d, "output").map((p) => p.name)),
+    top: EDGE + 20,
+    bottom: EDGE + (clock === null ? 0 : 14),
+  };
+}
+
+/** The edge of a module's box as in the tutorial's figures: dashed, its name above, its ports dots on the edge. */
+function drawOutline(svg: Element, d: Drawing, name: string, clock: string | null): void {
+  const g = el("g", { class: "pg-outline" }, svg);
+  const [x0, x1] = [-EDGE, d.width + EDGE];
+  const bottom = d.height + EDGE + (clock === null ? 0 : 14);
+  el("rect", { x: x0, y: -EDGE, width: x1 - x0, height: bottom + EDGE, class: "pg-boundary" }, g);
+  text(g, x0, -EDGE - 7, name, "pg-op", "start");
+  const port = (label: string, at: Pt, x: number, side: "start" | "end") => {
+    el("line", { x1: x, y1: at.y, x2: at.x, y2: at.y, class: "pg-line" }, g);
+    el("circle", { cx: x, cy: at.y, r: 2.4, class: "pg-dot" }, g);
+    text(g, x + (side === "end" ? -8 : 8), at.y + FONT * 0.35, label, "pg-name", side);
+  };
+  for (const p of portWires(d, "input")) port(p.name, p.at, x0, "end");
+  for (const p of portWires(d, "output")) port(p.name, p.at, x1, "start");
+  if (clock !== null) {
+    // Not a wire here, so only the triangle, as on a box.
+    const y = d.height + EDGE - 2;
+    el("path", { d: `M ${x0} ${y - 6} L ${x0 + 8} ${y} L ${x0} ${y + 6}`, class: "pg-line" }, g);
+    text(g, x0 - 8, y + FONT * 0.35, clock, "pg-name", "end");
+  }
 }
 
 /** An SVG drawing of a circuit, with value tags and highlighting. */
@@ -66,17 +131,20 @@ export class CircuitView {
   private readonly nodeEls = new Map<string, SVGGElement>();
   private readonly routeEls = new Map<string, SVGGElement>();
   private readonly groupEls: { el: SVGGElement; origin: number | undefined }[] = [];
-  private readonly dotEls: { el: SVGCircleElement; origin: number | undefined }[] = [];
+  /** The connection snapping each driven wire's input pin onto an output pin, by the wire's id. */
+  private readonly drivers = new Map<string, Route>();
 
   constructor(drawing: Drawing, opts: ViewOptions) {
     this.drawing = drawing;
-    const pad = 14;
-    const w = drawing.width + 2 * pad;
-    const h = drawing.height + 2 * pad;
-    this.svg = el("svg", { viewBox: `${-pad} ${-pad} ${w} ${h}`, class: "pg-svg", role: "img" });
+    const pad = PAD;
+    const around = opts.outline ? outlineRoom(drawing, opts.outline.clock) : { left: 0, right: 0, top: 0, bottom: 0 };
+    const w = drawing.width + 2 * pad + around.left + around.right;
+    const h = drawing.height + 2 * pad + around.top + around.bottom;
+    this.svg = el("svg", { viewBox: `${-pad - around.left} ${-pad - around.top} ${w} ${h}`, class: "pg-svg", role: "img" });
     this.svg.dataset["w"] = String(w);
     this.svg.dataset["h"] = String(h);
 
+    if (opts.outline) drawOutline(this.svg, drawing, opts.outline.name, opts.outline.clock);
     const groups = el("g", {}, this.svg);
     for (const g of drawing.groups) {
       const ge = el("g", { class: "pg-group" }, groups);
@@ -88,42 +156,28 @@ export class CircuitView {
     for (const r of drawing.routes) {
       const g = el("g", { class: "pg-conn", "data-id": r.id }, conns);
       el("path", { d: routePath(r), class: "pg-line" + (r.back ? " pg-back" : "") }, g);
-      // Arrow on the last horizontal piece long enough to hold one.
-      const segs = r.points.slice(1).map((q, i) => [r.points[i]!, q] as const);
-      const horiz = segs.filter(([p, q]) => p.y === q.y && Math.abs(q.x - p.x) >= 16);
-      const seg = horiz[horiz.length - 1] ?? segs[segs.length - 1];
-      if (seg) {
-        const [p, q] = seg;
-        arrow(g, { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, q.x - p.x, q.y - p.y);
-      }
-      // Wires show their own width; a bus mark is only needed between two boxes.
-      const kindOf = (pin: string) => drawing.nodes.find((n) => n.node.id === pin.slice(0, pin.lastIndexOf(".")))?.node.kind;
-      if (r.w > 1 && kindOf(r.from) !== "wire" && kindOf(r.to) !== "wire") {
-        const first = segs.find(([p, q]) => p.y === q.y && Math.abs(q.x - p.x) >= 22);
-        if (first) {
-          const [p, q] = first;
-          busMark(g, { x: p.x + Math.sign(q.x - p.x) * 20, y: p.y }, r.w);
-        }
-      }
+      const to = this.nodeOf(r.to);
+      if (to?.kind === "wire") this.drivers.set(to.id, r); // the beginning of that wire
+      else marks(g, r.points, this.nodeOf(r.from)?.kind === "wire" ? 1 : r.w); // named wires show their own width
       this.routeEls.set(r.id, g);
-    }
-    const dots = el("g", {}, this.svg);
-    for (const d of drawing.dots) {
-      // A dot appears with the second connection through it.
-      const through = drawing.routes.filter((r) => onRoute(r, d)).map((r) => r.origin ?? 0).sort((a, b) => a - b);
-      const c = el("circle", { cx: d.x, cy: d.y, r: 2.4, class: "pg-dot" }, dots);
-      this.dotEls.push({ el: c, origin: through[1] ?? through[0] });
     }
     const nodes = el("g", {}, this.svg);
     for (const p of drawing.nodes) {
       const g = el("g", { class: `pg-node pg-${p.node.kind}`, "data-id": p.node.id }, nodes);
       drawNode(g, p);
       this.nodeEls.set(p.node.id, g);
+      if (p.node.kind !== "wire") continue;
+      if (this.drivers.has(p.node.id)) g.classList.add("pg-snapped");
+      // A port wire that goes on outside doesn't start or end here.
+      if ((opts.outline || opts.joined) && p.node.role === "input") g.classList.add("pg-snapped");
+      if ((opts.outline || opts.joined) && p.node.role === "output" && !drawing.routes.some((r) => r.from === `${p.node.id}.o`)) g.classList.add("pg-goes-on");
     }
     if (opts.values) {
       const tags = el("g", { class: "pg-tags" }, this.svg);
       for (const [k, p] of drawing.pins) {
         const node = this.nodeOf(k);
+        // A snapped input pin is the output pin it is on, which shows the value.
+        if (node && this.drivers.has(node.id) && k.endsWith(".i")) continue;
         const isWire = node?.kind === "wire";
         let x = p.x;
         let y = p.y - 5;
@@ -162,10 +216,18 @@ export class CircuitView {
       e.classList.toggle("pg-hidden", v === "hidden");
       e.classList.toggle("pg-new", v === "new");
     };
-    for (const p of this.drawing.nodes) apply(this.nodeEls.get(p.node.id)!, p.node.origin);
+    for (const { node: n } of this.drawing.nodes) {
+      const e = this.nodeEls.get(n.id)!;
+      apply(e, n.origin);
+      const driver = this.drivers.get(n.id);
+      if (!driver) continue;
+      // The wire has its own input pin until that is snapped onto another pin.
+      const v = vis(driver.origin);
+      e.classList.toggle("pg-snapped", v !== "hidden");
+      if (v === "new") e.classList.add("pg-new");
+    }
     for (const r of this.drawing.routes) apply(this.routeEls.get(r.id)!, r.origin);
     for (const g of this.groupEls) apply(g.el, g.origin);
-    for (const d of this.dotEls) apply(d.el, d.origin);
   }
 
   /** Writes the value at every pin; marks the pins in `fresh`. */
@@ -178,16 +240,69 @@ export class CircuitView {
     }
   }
 
+  /** Puts a small drawing of its circuit inside a submodule box, joined to the box's pins; `fill` shows it. */
+  putInside(id: string, inside: SVGSVGElement): void {
+    const p = this.drawing.nodes.find((n) => n.node.id === id);
+    const e = this.nodeEls.get(id);
+    if (!p?.inside || !e || p.node.kind !== "inst") return;
+    const { w, h, ports } = p.inside;
+    const g = el("g", { class: "pg-inside pg-hidden" }, e);
+    const at = insideAt(p.node);
+    for (const [k, v] of Object.entries({ x: p.x + at.x, y: p.y + at.y, width: w, height: h })) inside.setAttribute(k, String(v));
+    inside.removeAttribute("role");
+    g.append(inside);
+    // From each pin of the box to the outer pin of its port wire. Lower ones
+    // bend closer to the drawing, so that they don't cross.
+    const rows = boxRows(p.node, p.inside);
+    const join = (list: typeof rows.ins, edge: number, near: number, inwards: 1 | -1) => {
+      list.forEach((r, i) => {
+        const q = ports.get(r.name);
+        if (!q) return;
+        const end = { x: p.x + at.x + q.x, y: p.y + at.y + q.y };
+        const y = p.y + r.y;
+        const bend = near - (inwards * 10 * (list.length - i)) / (list.length + 1);
+        const points = Math.abs(y - end.y) < 0.01 ? [{ x: edge, y }, end] : [{ x: edge, y }, { x: bend, y }, { x: bend, y: end.y }, end];
+        el("path", { d: points.map((t, k) => `${k ? "L" : "M"} ${t.x} ${t.y}`).join(" "), class: "pg-line" }, g);
+      });
+    };
+    join(rows.ins, p.x, p.x + at.x, 1);
+    join(rows.outs, p.x + p.w, p.x + at.x + w, -1);
+  }
+
+  /** Shows the insides of these submodule boxes, and hides the others'. */
+  fill(ids: ReadonlySet<string>): void {
+    for (const [id, e] of this.nodeEls) {
+      const inside = e.querySelector(":scope > .pg-inside");
+      if (!inside) continue;
+      const on = ids.has(id);
+      inside.classList.toggle("pg-hidden", !on);
+      e.classList.toggle("pg-filled", on);
+      if (on) {
+        e.setAttribute("tabindex", "0");
+        e.setAttribute("role", "button");
+      } else {
+        e.removeAttribute("tabindex");
+        e.removeAttribute("role");
+      }
+    }
+  }
+
+  /** Whether a connection is the beginning of one of these wires. */
+  private begins(r: Route, ids: ReadonlySet<string>): boolean {
+    const id = r.to.slice(0, r.to.lastIndexOf("."));
+    return this.drivers.has(id) && ids.has(id);
+  }
+
   /** Marks nodes and connections (by id) as linked to what the reader points at. */
   link(ids: ReadonlySet<string>): void {
     for (const [id, e] of this.nodeEls) e.classList.toggle("pg-linked", ids.has(id));
-    for (const [id, e] of this.routeEls) e.classList.toggle("pg-linked", ids.has(id));
+    for (const r of this.drawing.routes) this.routeEls.get(r.id)!.classList.toggle("pg-linked", ids.has(r.id) || this.begins(r, ids));
   }
 
   /** Marks the nodes and connections a rule just used. */
   focus(ids: ReadonlySet<string>): void {
     for (const [id, e] of this.nodeEls) e.classList.toggle("pg-focus", ids.has(id));
-    for (const [id, e] of this.routeEls) e.classList.toggle("pg-focus", ids.has(id));
+    for (const r of this.drawing.routes) this.routeEls.get(r.id)!.classList.toggle("pg-focus", ids.has(r.id) || this.begins(r, ids));
   }
 
   /** The id of the node or connection an event happened on, if any. */
@@ -208,18 +323,8 @@ export class CircuitView {
   }
 }
 
-function onRoute(r: Route, d: Pt): boolean {
-  for (let i = 0; i + 1 < r.points.length; i++) {
-    const p = r.points[i]!;
-    const q = r.points[i + 1]!;
-    if (p.x === q.x && d.x === p.x && d.y >= Math.min(p.y, q.y) && d.y <= Math.max(p.y, q.y)) return true;
-    if (p.y === q.y && d.y === p.y && d.x >= Math.min(p.x, q.x) && d.x <= Math.max(p.x, q.x)) return true;
-  }
-  return false;
-}
-
-function pinCircle(g: Element, x: number, y: number): void {
-  el("circle", { cx: x, cy: y, r: 2.6, class: "pg-pin" }, g);
+function pinCircle(g: Element, x: number, y: number, cls: string): void {
+  el("circle", { cx: x, cy: y, r: 2.6, class: `pg-pin ${cls}` }, g);
 }
 
 export function drawNode(g: Element, p: PlacedNode): void {
@@ -233,8 +338,8 @@ export function drawNode(g: Element, p: PlacedNode): void {
       el("line", { x1: x, y1: ly, x2: x + w, y2: ly, class: "pg-line" }, g);
       arrow(g, { x: x + w / 2 + 3, y: ly }, 1, 0);
       if (n.w > 1) busMark(g, { x: x + w * 0.34, y: ly }, n.w);
-      pinCircle(g, x, ly);
-      pinCircle(g, x + w, ly);
+      pinCircle(g, x, ly, "pg-start");
+      pinCircle(g, x + w, ly, "pg-end");
       const label = n.role === "internal" ? n.name : `${n.name}`;
       text(g, x + w / 2, ly + 17, label, n.role === "internal" ? "pg-name" : "pg-name pg-port");
       break;
@@ -247,6 +352,7 @@ export function drawNode(g: Element, p: PlacedNode): void {
       el("rect", { x, y, width: w, height: h, class: "pg-box" }, g);
       text(g, x + w / 2, y + 17, "register", "pg-small");
       el("path", { d: `M ${x + w / 2 - 6} ${y + h} L ${x + w / 2} ${y + h - 8} L ${x + w / 2 + 6} ${y + h}`, class: "pg-line" }, g);
+      if (n.name !== undefined) text(g, x + w / 2, y + h + 14, n.name, "pg-name");
       break;
     }
     case "op": {
@@ -263,15 +369,16 @@ export function drawNode(g: Element, p: PlacedNode): void {
     case "inst": {
       el("rect", { x, y, width: w, height: h, class: "pg-box" }, g);
       text(g, x + w / 2, y + 16, `${n.name}: ${n.module}`, "pg-op");
-      const ins = n.ports.filter((q) => q.dir === "input" && !q.clock);
-      const outs = n.ports.filter((q) => q.dir === "output");
-      ins.forEach((q, i) => text(g, x + 5, y + 30 + i * 20 + 3.5, q.name, "pg-small", "start"));
-      outs.forEach((q, i) => text(g, x + w - 5, y + 30 + i * 20 + 3.5, q.name, "pg-small", "end"));
-      n.ports.filter((q) => q.clock).forEach((q, i) => {
-        const cy = y + 30 + (ins.length + i) * 20;
+      const rows = boxRows(n, p.inside);
+      // Beside the pin, or above the line that goes on inside.
+      const up = p.inside ? -5 : 3.5;
+      for (const r of rows.ins) text(g, x + 5, y + r.y + up, r.name, "pg-small", "start");
+      for (const r of rows.outs) text(g, x + w - 5, y + r.y + up, r.name, "pg-small", "end");
+      for (const r of rows.clocks) {
+        const cy = y + r.y;
         el("path", { d: `M ${x} ${cy - 6} L ${x + 8} ${cy} L ${x} ${cy + 6}`, class: "pg-line" }, g);
-        text(g, x + 11, cy + 3.5, q.name, "pg-small", "start");
-      });
+        text(g, x + 11, cy + 3.5, r.name, "pg-small", "start");
+      }
       break;
     }
   }

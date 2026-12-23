@@ -134,22 +134,73 @@ test("single drivers, the clock, and the subset's edges", () => {
   assert.match(errorOf(COUNTER.replace(".limit(4'd9), ", "")), /limit is missing/);
 });
 
-test("construction makes one step per statement", () => {
+test("construction goes into submodules like function calls", () => {
   const c = construct(design(COUNTER));
-  const titles = c.steps.map((s) => `${s.module}: ${s.title.split(":")[0]}`);
+  const titles = c.steps.map((s) => `${s.path}${s.module}: ${s.title.split(":")[0]}`);
   assert.deepEqual(titles, [
-    "counter: module counter",
-    "counter: declare wrap",
-    "counter: declare last, counter_q, counter_n",
-    "counter: assign last",
-    "counter: assign wrap",
-    "counter: assign counter_n",
-    "counter: counter_q <= ...",
-    "counter: assign count",
     "top: module top",
     "top: declare digit",
     "top: C1",
+    "C1/counter: module counter",
+    "C1/counter: declare wrap",
+    "C1/counter: declare last, counter_q, counter_n",
+    "C1/counter: assign last",
+    "C1/counter: assign wrap",
+    "C1/counter: assign counter_n",
+    "C1/counter: counter_q <= ...",
+    "C1/counter: assign count",
+    "C1/counter: endmodule",
+    "top: endmodule",
   ]);
+  for (const s of c.steps.filter((x) => x.ends)) assert.equal(COUNTER.slice(s.span.start, s.span.end), "endmodule");
+  // Every instance is built, also when two are of the same module.
+  const twice = COUNTER.replace("logic [3:0] digit;", "logic [3:0] digit, other; counter C0(.clk(clock), .limit(digit), .count(other));");
+  const paths = construct(design(twice)).steps.map((s) => s.path);
+  assert.deepEqual(paths.filter((p, i) => p !== paths[i - 1]), ["", "C0/", "", "C1/", ""]);
   // The clock has no wire.
   assert.ok(!c.lib.modules.get("counter")!.nodes.some((n) => n.kind === "wire" && n.name === "clk"));
+});
+
+test("any module can be the top one", () => {
+  const top = (name?: string) => check(COUNTER, parse(COUNTER), name);
+  assert.equal(top().root, "top");
+  assert.equal(top("nothing").root, "top");
+  const d = top("counter");
+  assert.equal(d.root, "counter");
+  // Only the modules that are part of the circuit are built.
+  assert.deepEqual([...new Set(construct(d).steps.map((s) => s.module))], ["counter"]);
+  // Its inputs are now ours to set, and both ways of running it agree.
+  const tables = runBoth(d, new Map([["counter_q", bv(4, 3n)]]), new Map([["limit", bv(4, 3n)]]), 2);
+  assert.deepEqual(tables.map((t) => t.get("count")), [bv(4, 3n), bv(4, 0n)]);
+});
+
+test("constants are known from the start, as in the tutorial", () => {
+  const flat = flatten(construct(design(COUNTER)).lib);
+  const run = new CircuitRun(flat, new Map(), new Map());
+  const consts = flat.nodes.filter((n) => n.kind === "const");
+  assert.equal(consts.length, 3);
+  for (const n of consts) assert.ok(run.pins.has(`${n.id}.o`));
+});
+
+test("a wire's input pin is the output pin it is snapped onto", () => {
+  const flat = flatten(construct(design(COUNTER)).lib);
+  const run = new CircuitRun(flat, new Map([["C1/r:counter_q", bv(4, 3n)]]), new Map());
+  const same = () => {
+    for (const e of flat.edges) {
+      if (flat.nodes.find((n) => n.id === e.to.node)!.kind !== "wire") continue;
+      assert.deepEqual(run.pins.get(`${e.to.node}.i`), run.pins.get(`${e.from.node}.${e.from.pin}`), e.id);
+    }
+  };
+  same();
+  while (run.step()) same();
+  assert.ok(run.outcome().complete);
+});
+
+test("a second visit to a submodule doesn't report its known ports as missing", () => {
+  const run = new CodeRun(design(COUNTER), new Map([["C1/counter_q", bv(4, 0n)]]), new Map());
+  run.run();
+  const visits = run.events.filter((e) => e.k === "enter" || e.k === "leave");
+  assert.equal(visits.length, 4);
+  for (const e of visits) assert.deepEqual(e.missing, []);
+  assert.deepEqual(visits.map((e) => e.wrote), [["limit"], ["digit"], [], []]);
 });

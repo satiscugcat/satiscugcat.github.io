@@ -1,11 +1,15 @@
 // One clock cycle of a circuit, run the way the tutorial's "Execution of
 // Circuits" describes: every pin starts at ⊥ except the output pins of the
-// registers (the current state) and of the input wires (the inputs). Then
-// rules fill in pins until none applies:
+// registers (the current state), and the pins of input wires (the inputs)
+// and of constants. Then rules fill in pins until none applies:
 //
-//   wire:       input pin known, output pin ⊥  -> copy the value across
-//   connection: output pin known, input pin ⊥  -> copy the value along
-//   box:        every input pin known, output ⊥ -> compute the output
+//   wire: input pin known, output pin ⊥   -> copy the value across
+//   box:  every input pin known, output ⊥ -> compute the output
+//
+// Pins are the vertices of the circuit and wires its edges. A connection to a
+// named wire is its input pin snapped onto an output pin: the two are one pin,
+// and get their value together. A connection to a box or a register is an edge
+// of its own: the box's input wire, from the pin it reads to the box.
 //
 // Boxes are strict: one ⊥ input keeps the output ⊥. Registers never pass a
 // value through within a cycle: their input pins hold the next state.
@@ -20,7 +24,7 @@ type FlatNode = Flat["nodes"][number];
 export type Rule =
   | { readonly k: "wire"; readonly node: FlatNode & { kind: "wire" } }
   | { readonly k: "edge"; readonly edge: Edge }
-  | { readonly k: "box"; readonly node: FlatNode & { kind: "op" | "const" } };
+  | { readonly k: "box"; readonly node: FlatNode & { kind: "op" } };
 
 export function ruleTarget(r: Rule): string {
   switch (r.k) {
@@ -84,14 +88,15 @@ export class CircuitRun {
     for (const n of flat.nodes) {
       if (n.kind === "reg") {
         const v = state.get(n.id);
-        if (v) this.pins.set(`${n.id}.q`, v);
+        if (v) this.set(`${n.id}.q`, v);
       }
+      if (n.kind === "const") this.set(`${n.id}.o`, n.v);
       if (n.kind === "wire" && n.role === "input" && n.group === "") {
         const v = inputs.get(n.id);
         if (v) {
           // The input pin is outside the circuit; its value is the input's.
           this.pins.set(`${n.id}.i`, v);
-          this.pins.set(`${n.id}.o`, v);
+          this.set(`${n.id}.o`, v);
         }
       }
     }
@@ -111,7 +116,7 @@ export class CircuitRun {
 
   private nodeRule(n: FlatNode): Rule | null {
     if (n.kind === "wire") return { k: "wire", node: n };
-    if (n.kind === "op" || n.kind === "const") return { k: "box", node: n };
+    if (n.kind === "op") return { k: "box", node: n };
     return null;
   }
 
@@ -128,6 +133,12 @@ export class CircuitRun {
     if (r && this.applies(r)) into.push(r);
   }
 
+  /** Gives a pin its value, and the wires' input pins snapped onto it. */
+  private set(pin: string, v: BV): void {
+    this.pins.set(pin, v);
+    for (const e of this.edgesFrom.get(pin) ?? []) if (this.byId.get(e.to.node)!.kind === "wire") this.pins.set(pinKey(e.to), v);
+  }
+
   private fire(r: Rule): void {
     let v: BV;
     switch (r.k) {
@@ -136,15 +147,18 @@ export class CircuitRun {
       case "box": v = compute(r.node, this.pins); break;
     }
     const target = ruleTarget(r);
-    this.pins.set(target, v);
+    this.set(target, v);
     this.applied.push(r);
-    // What the new value may enable: connections from an output pin, or the
-    // box or wire an input pin belongs to.
+    // What the new value may enable: the wires that start at an output pin,
+    // or the box an input pin belongs to.
     const [node, pin] = splitPin(target);
     const n = this.byId.get(node)!;
     const isOutput = (n.kind === "wire" && pin === "o") || ((n.kind === "op" || n.kind === "const") && pin === "o");
     if (isOutput) {
-      for (const e of this.edgesFrom.get(target) ?? []) this.consider({ k: "edge", edge: e }, this.nextWave);
+      for (const e of this.edgesFrom.get(target) ?? []) {
+        const to = this.byId.get(e.to.node)!;
+        this.consider(to.kind === "wire" ? this.nodeRule(to) : { k: "edge", edge: e }, this.nextWave);
+      }
     } else {
       this.consider(this.nodeRule(n), this.nextWave);
     }
@@ -210,7 +224,8 @@ export class CircuitRun {
       const n = this.byId.get(node)!;
       const isInputPin = pin !== "o" && pin !== "q";
       if (isInputPin && !this.driven.has(k) && !(n.kind === "wire" && n.role === "input" && n.group === "")) undriven.push(k);
-      else stuck.push(k);
+      // A snapped pin is the same pin as the one it is snapped onto.
+      else if (!(n.kind === "wire" && pin === "i")) stuck.push(k);
     }
     return { complete: undriven.length === 0 && stuck.length === 0, undriven, stuck };
   }
@@ -240,10 +255,8 @@ export function describeRule(r: Rule, pins: ReadonlyMap<string, BV>, name: (node
     case "wire":
       return `wire ${name(r.node.id)}: copy ${val} from its input pin to its output pin`;
     case "edge":
-      return `connection: copy ${val} from the output pin of ${name(r.edge.from.node)} to the input pin of ${name(r.edge.to.node)}`;
+      return `wire from ${name(r.edge.from.node)} to ${name(r.edge.to.node)}: copy ${val} from its input pin to its output pin`;
     case "box":
-      return r.node.kind === "const"
-        ? `${name(r.node.id)} needs no inputs, so its output is ${val}`
-        : `every input of ${name(r.node.id)} is known, so its output is ${val}`;
+      return `every input of ${name(r.node.id)} is known, so its output is ${val}`;
   }
 }

@@ -81,6 +81,11 @@ export class Canvas {
     this.apply();
   }
 
+  /** How wide the area is, in the drawing's own units. */
+  width(): number {
+    return (this.area.clientWidth || 0) / this.scale;
+  }
+
   fit(): void {
     this.fitted = true;
     const avail = this.area.clientWidth || 600;
@@ -89,7 +94,8 @@ export class Canvas {
     // When the area has a fixed height (the workbench), fit that too.
     if (availH > 80 && this.area.classList.contains("pg-fixed")) s = Math.min(s, (availH - 4) / this.natural.h);
     // On a phone, keep the drawing legible and let the reader pan instead.
-    this.scale = Math.max(0.85, s);
+    const phone = window.matchMedia("(max-width: 700px)").matches;
+    this.scale = Math.max(phone ? 0.85 : 0.5, s);
     this.apply();
   }
 

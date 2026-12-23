@@ -5,22 +5,43 @@
 // an instance makes a box whose pins connect to the parent's wires.
 
 import type { Span } from "./ast.ts";
+import { SvError } from "./ast.ts";
 import type { Circuit, Edge, Library, Node, PinRef } from "./circuit.ts";
 import type { Design, TExpr, TModule } from "./check.ts";
 
-export interface Step {
-  readonly module: string;
+/** What one statement adds to its module's circuit. */
+interface Part {
   /** The code this step reads. */
   readonly span: Span;
   readonly title: string;
   readonly nodes: readonly string[];
   readonly edges: readonly string[];
+  /** The instance this statement makes, if it makes one. */
+  readonly inst?: { readonly module: string; readonly name: string };
+}
+
+/** One press of the button: a statement of a module, read while building one instance of it. */
+export interface Step extends Part {
+  readonly module: string;
+  /** The instance being built, e.g. "C1/" (the top module's is ""). */
+  readonly path: string;
+  /** The statement's place in its module: the origin of the parts it made. */
+  readonly at: number;
+  /** Whether this is the `endmodule`, which finishes the instance. */
+  readonly ends: boolean;
 }
 
 export interface Construction {
   readonly lib: Library;
+  /**
+   * The steps in the order a debugger would take them: an instance makes the
+   * outside of a box, then come the steps of the module inside it, up to its
+   * `endmodule`, and then the parent goes on.
+   */
   readonly steps: readonly Step[];
 }
+
+const MAX_STEPS = 5000;
 
 /** The id of the wire for a signal, in its module's circuit. */
 export function wireId(name: string): string {
@@ -126,20 +147,36 @@ class Builder {
 }
 
 export function construct(design: Design): Construction {
-  const steps: Step[] = [];
   const modules = new Map<string, Circuit>();
-  // Modules in the order they appear in the code.
-  const order = [...design.modules.values()].sort((a, b) => a.span.start - b.span.start);
-  for (const m of order) modules.set(m.name, constructModule(design, m, steps));
+  const parts = new Map<string, Part[]>();
+  const steps: Step[] = [];
+  const visit = (name: string, path: string) => {
+    const m = design.modules.get(name)!;
+    let own = parts.get(name);
+    if (!own) {
+      own = [];
+      modules.set(name, constructModule(design, m, own));
+      parts.set(name, own);
+    }
+    own.forEach((p, at) => {
+      steps.push({ ...p, module: name, path, at, ends: false });
+      if (p.inst) visit(p.inst.module, `${path}${p.inst.name}/`);
+    });
+    const span = { start: m.span.end - "endmodule".length, end: m.span.end };
+    const title = path ? `endmodule: ${path.split("/").at(-2)} is built, so go back to where it was made` : `endmodule: ${name} is built`;
+    steps.push({ span, title, nodes: [], edges: [], module: name, path, at: own.length, ends: true });
+    if (steps.length > MAX_STEPS) throw new SvError("this circuit is too big for the playground", m.nameSpan);
+  };
+  visit(design.root, "");
   return { lib: { modules, root: design.root }, steps };
 }
 
-function constructModule(design: Design, m: TModule, steps: Step[]): Circuit {
+function constructModule(design: Design, m: TModule, steps: Part[]): Circuit {
   const b = new Builder(() => steps.length);
   for (const s of m.signals.values()) b.widths.set(s.name, s.w);
-  const push = (span: Span, title: string) => {
+  const push = (span: Span, title: string, inst?: { module: string; name: string }) => {
     const made = b.end();
-    steps.push({ module: m.name, span, title, ...made });
+    steps.push({ span, title, ...made, ...(inst ? { inst } : {}) });
   };
 
   // The header: a wire for every port, except the clock, which is drawn as the
@@ -167,7 +204,7 @@ function constructModule(design: Design, m: TModule, steps: Step[]): Circuit {
       case "assign": {
         const src = b.expr(it.rhs);
         b.connect(src, { node: wireId(it.lhs.name), pin: "i" }, it.rhs.w, it.span);
-        push(it.span, `assign ${it.lhs.name}: build the right-hand side, connect it to ${it.lhs.name}'s input pin`);
+        push(it.span, `assign ${it.lhs.name}: build the right-hand side, and snap ${it.lhs.name}'s input pin onto its output pin`);
         break;
       }
       case "always":
@@ -198,7 +235,7 @@ function constructModule(design: Design, m: TModule, steps: Step[]): Circuit {
             b.connect({ node: id, pin: c.port }, { node: wireId(c.target!.name), pin: "i" }, c.w, c.span);
           }
         }
-        push(it.span, `${it.name.name}: a ${sub.name} box, its pins connected to this module's wires`);
+        push(it.span, `${it.name.name}: the outside of a ${sub.name} box, its pins connected to this module's wires`, { module: sub.name, name: it.name.name });
         break;
       }
     }

@@ -7,7 +7,7 @@ import { parse } from "../src/parser.ts";
 import { check } from "../src/check.ts";
 import { construct } from "../src/construct.ts";
 import { flatten } from "../src/circuit.ts";
-import { layout } from "../src/layout.ts";
+import { FAN, layout } from "../src/layout.ts";
 import { randomProgram } from "./random.ts";
 import { COUNTER, FEEDBACK, COMB_CYCLE, TOGGLE } from "./examples.ts";
 
@@ -20,11 +20,11 @@ function checkLayout(src: string) {
     for (const r of d.routes) {
       assert.ok(r.points.length >= 2, `route ${r.id}`);
       for (const p of r.points) assert.ok(Number.isFinite(p.x) && Number.isFinite(p.y), `route ${r.id}`);
-      // Routes are made of horizontal and vertical pieces.
+      // Routes are made of horizontal and vertical pieces, but may fan out from their pin.
       for (let i = 0; i + 1 < r.points.length; i++) {
         const a = r.points[i]!;
         const b = r.points[i + 1]!;
-        assert.ok(a.x === b.x || a.y === b.y, `route ${r.id} has a slanted piece`);
+        assert.ok(a.x === b.x || a.y === b.y || (i === 0 && Math.abs(b.x - a.x - FAN) < 1e-6), `route ${r.id} has a slanted piece`);
       }
     }
     if (open) {

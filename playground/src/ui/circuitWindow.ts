@@ -13,8 +13,8 @@ import type { Flat } from "../circuit.ts";
 import { Canvas } from "./canvas.ts";
 import { compile, displayName, errorView } from "./compile.ts";
 import { button, h, popover } from "./dom.ts";
-import { frame, group } from "./frame.ts";
-import type { Frame } from "./frame.ts";
+import { frame, group, topMenu } from "./frame.ts";
+import type { Frame, WindowOptions } from "./frame.ts";
 
 /** What a rule touched: its node, or its connection. */
 function ruleIds(r: Rule): Set<string> {
@@ -49,13 +49,13 @@ export function circuitRunner(f: Frame, flat: Flat, view: CircuitView, canvas: C
     const inp = ins.map((w) => `${name(w.id)} = ${show(inputs.get(w.id))}`);
     legend.textContent =
       (st.length ? `State (click a register to change it): ${st.join(", ")}` : "This circuit has no registers.") +
-      (inp.length ? `   Inputs (click to change): ${inp.join(", ")}` : "");
+      (inp.length ? ` · Inputs (click to change): ${inp.join(", ")}` : "");
   };
   const restart = () => {
     run = new CircuitRun(flat, state, inputs);
     refresh();
     f.setStatus(
-      "A new cycle: only the registers' outputs" + (ins.length ? " and the inputs" : "") +
+      `A new cycle: only the registers' outputs${ins.length ? ", the inputs," : ""} and the constants` +
         " are known; every other pin is ⊥. Step through the rules, or run to the end.",
     );
   };
@@ -158,9 +158,9 @@ export function circuitRunner(f: Frame, flat: Flat, view: CircuitView, canvas: C
   restart();
 }
 
-export function circuitWindow(src: string, opts: { expand?: () => void; close?: () => void } = {}): Frame {
+export function circuitWindow(src: string, opts: WindowOptions = {}): Frame {
   const f = frame("Circuit execution", opts);
-  const c = compile(src);
+  const c = compile(src, opts.top);
   if ("message" in c) {
     f.body.append(errorView(src, c));
     f.setStatus("The code has an error, so there is no circuit to run.", "error");
@@ -171,5 +171,6 @@ export function circuitWindow(src: string, opts: { expand?: () => void; close?: 
   f.body.append(canvas.el);
   canvas.show(view.svg);
   circuitRunner(f, c.flat, view, canvas);
+  f.toolbar.append(...topMenu(c.design, opts));
   return f;
 }

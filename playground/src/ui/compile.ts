@@ -19,10 +19,10 @@ export interface Compiled {
 
 export const MAX_SOURCE = 20000;
 
-export function compile(src: string): Compiled | SvError {
+export function compile(src: string, top?: string): Compiled | SvError {
   if (src.length > MAX_SOURCE) return new SvError(`the code is too long for the playground (over ${MAX_SOURCE} characters)`, { start: 0, end: 0 });
   try {
-    const design = check(src, parse(src));
+    const design = check(src, parse(src), top);
     const construction = construct(design);
     const flat = flatten(construction.lib);
     if (flat.nodes.length > 2000) return new SvError("this circuit is too big for the playground", { start: 0, end: 0 });
@@ -57,6 +57,7 @@ export function displayName(flat: Flat, id: string): string {
     case "wire": return path + n.name;
     case "reg": {
       // Registers built from code are named after the signal they hold.
+      if (n.name !== undefined) return path + n.name;
       const local = n.id.slice(path.length);
       return local.startsWith("r:") ? `${path}${local.slice(2)}'s register` : `a register${inside}`;
     }

@@ -36,7 +36,8 @@ function start(el: HTMLElement): void {
     return;
   }
   const src = mode === "editor" ? "" : codeAbove(el);
-  const expand = () => openWorkbench(mode, src);
+  let top: string | undefined;
+  const expand = () => openWorkbench(mode, src, top);
   if (window.matchMedia("(max-width: 700px)").matches) {
     el.replaceChildren(
       h("div", { class: "pg-frame pg-closed" },
@@ -46,7 +47,13 @@ function start(el: HTMLElement): void {
     );
     return;
   }
-  el.replaceChildren(makeWindow(mode, src, { expand }).root);
+  const show = () => el.replaceChildren(makeWindow(mode, src, { expand, top, setTop }).root);
+  const setTop = (name: string) => {
+    top = name;
+    show();
+    el.querySelector<HTMLElement>(".pg-top")?.focus();
+  };
+  show();
 }
 
 function init(): void {

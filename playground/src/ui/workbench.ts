@@ -7,7 +7,7 @@ import { MAX_SOURCE } from "./compile.ts";
 import { constructWindow } from "./constructWindow.ts";
 import { button, h } from "./dom.ts";
 import { editorWindow } from "./editor.ts";
-import type { Frame } from "./frame.ts";
+import type { Frame, WindowOptions } from "./frame.ts";
 
 export type Mode = "construct" | "circuit" | "code" | "editor";
 
@@ -18,7 +18,7 @@ export const MODES: Record<Mode, string> = {
   editor: "Circuit editor",
 };
 
-export function makeWindow(mode: Mode, src: string, opts: { expand?: () => void; close?: () => void }): Frame {
+export function makeWindow(mode: Mode, src: string, opts: WindowOptions): Frame {
   switch (mode) {
     case "construct": return constructWindow(src, opts);
     case "circuit": return circuitWindow(src, opts);
@@ -29,12 +29,13 @@ export function makeWindow(mode: Mode, src: string, opts: { expand?: () => void;
 
 let open: HTMLElement | null = null;
 
-export function openWorkbench(mode: Mode, src: string): void {
+export function openWorkbench(mode: Mode, src: string, startTop?: string): void {
   open?.remove();
   const previousFocus = document.activeElement as HTMLElement | null;
   const previousOverflow = document.documentElement.style.overflow;
   let code = src;
   let current: Mode = mode;
+  let top = startTop;
   const overlay = h("div", { class: "pg-workbench", role: "dialog", "aria-modal": "true", "aria-label": "Playground workbench" });
   const tabs = h("div", { class: "pg-tabs", role: "tablist" });
   const slot = h("div", { class: "pg-workbench-slot" });
@@ -47,6 +48,7 @@ export function openWorkbench(mode: Mode, src: string): void {
   const reset = button("reset", "Go back to the tutorial's code", () => {
     editorArea.value = src;
     code = src;
+    top = undefined;
     show();
   });
   const source = h("details", { class: "pg-source-box" }, h("summary", {}, "Edit the code"), editorArea, h("div", { class: "pg-source-buttons" }, apply, reset));
@@ -82,7 +84,12 @@ export function openWorkbench(mode: Mode, src: string): void {
         return b;
       }),
     );
-    const w = makeWindow(current, code, { close });
+    const setTop = (name: string) => {
+      top = name;
+      show();
+      slot.querySelector<HTMLElement>(".pg-top")?.focus();
+    };
+    const w = makeWindow(current, code, { close, top, setTop });
     source.hidden = current === "editor";
     slot.replaceChildren(w.root);
   };

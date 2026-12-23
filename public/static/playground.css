@@ -67,6 +67,11 @@
   align-items: center;
   margin-bottom: 0.8rem;
 }
+.pg-crumb {
+  background: none; border: none; padding: 0; color: #82aaff; font: inherit; cursor: pointer; text-decoration: underline;
+}
+.pg-crumb:hover { color: #fff; }
+.pg-crumb:focus-visible { outline: 2px solid #82aaff; outline-offset: 1px; }
 .pg-group-btns,
 .pg-edit-tools {
   display: flex;
@@ -75,9 +80,11 @@
   align-items: center;
 }
 .pg-edit-tools { gap: 0.5rem 1.2rem; }
+label.pg-group-btns { color: #8a8a8a; }
 .pg-counter { color: #8a8a8a; margin-left: 0.3rem; }
 .pg-where { color: #8a8a8a; margin: 0 0 0.4rem; }
-.pg-where select {
+.pg-where select,
+.pg-top {
   background: #000; color: #fff; border: 1px solid #bdbdbd; font: inherit; border-radius: 0;
 }
 
@@ -139,7 +146,8 @@
 .pg-error-msg { color: #f07178; margin: 0 0 0.6rem; }
 
 /* The drawing area. */
-.pg-canvas { position: relative; }
+/* The space above the drawing is for the zoom buttons. */
+.pg-canvas { position: relative; padding-top: 2rem; }
 .pg-canvas-area {
   overflow: auto;
   max-height: 36rem;
@@ -181,6 +189,16 @@
 .pg-tag.pg-unknown { fill: #676e95; }
 .pg-tag.pg-fresh { fill: #ffcb6b; font-weight: bold; }
 
+/* A finished submodule's circuit, small, in its box. */
+.pg-inside { pointer-events: none; }
+.pg-inside > .pg-line { stroke-width: 1; }
+.pg-inside .pg-svg .pg-line, .pg-inside .pg-arrow, .pg-inside .pg-box, .pg-inside .pg-pin { stroke-width: 1.8; }
+.pg-filled { cursor: pointer; outline: none; }
+.pg-filled:hover > .pg-box, .pg-filled:focus-visible > .pg-box { stroke: #82aaff; stroke-width: 2; }
+
+/* The pins of a wire that starts or goes on at another pin. */
+.pg-snapped > .pg-start, .pg-goes-on > .pg-end { display: none; }
+
 .pg-hidden { display: none; }
 .pg-new .pg-line, .pg-new .pg-arrow, .pg-new .pg-box, .pg-new .pg-pin, .pg-new .pg-boundary { stroke: #ffcb6b; }
 .pg-new .pg-name, .pg-new .pg-op, .pg-new .pg-small, .pg-new .pg-buswidth, .pg-new .pg-grouplabel { fill: #ffcb6b; }
@@ -209,7 +227,8 @@
 
 /* The editor. */
 .pg-editor-bg { fill: #000; }
-.pg-editor-svg { outline: none; }
+/* Kept to the left, so that it stays put under the pointer when it grows. */
+.pg-editor-svg { outline: none; margin: 0; }
 .pg-editor-svg .pg-node { cursor: move; }
 .pg-handle { fill: transparent; stroke: none; cursor: crosshair; }
 .pg-handle:hover { fill: rgba(130, 170, 255, 0.4); }

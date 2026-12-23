@@ -3,22 +3,27 @@
 //  - "wire" makes a named wire or bus (internal, or a port of the box being edited);
 //  - "expression" turns a SystemVerilog expression into boxes, connected to
 //    the wires it names; its output pin is left for you to connect;
-//  - "register" makes a register (clocked by the one implicit clock);
+//  - "register" makes a named register (clocked by the one implicit clock);
 //  - "new box" starts a box definition of your own, whose input and output
-//    wires are its ports; "insert box" puts one in the circuit being edited.
+//    wires are its ports; "insert box" puts one in the circuit being edited;
+//    "make top" makes the box being edited the one that runs.
 //
 // Drag a part to move it (it snaps to the grid; hold Shift to move freely); drag from a pin to another pin to connect them
-// (an output pin to an input pin, one driver per input pin, equal widths).
+// (an output pin to an input pin, one driver per input pin, equal widths), or drop a part so that its pin is on another pin.
+// A wire connected at its input pin starts at the output pin it is snapped onto.
 // Click to select; Delete removes; double-click a box to edit its definition.
-// "run" executes the circuit, as in "Execution of Circuits".
+// "run" executes the circuit, as in "Execution of Circuits", arranged as you left it.
 
 import { SvError } from "../ast.ts";
 import type { TExpr } from "../check.ts";
 import { checkExpr } from "../check.ts";
 import type { Circuit, Edge, Library, Node, PinRef, PortInfo } from "../circuit.ts";
 import { flatten, inputPins, outputPins, pinKey } from "../circuit.ts";
-import { arrow, busMark, CircuitView, drawNode, el } from "../draw.ts";
-import { geometry, layout } from "../layout.ts";
+import { CircuitView, drawNode, el, marks } from "../draw.ts";
+import type { Arrangement } from "../arrange.ts";
+import { arrange, connect as connectParts } from "../arrange.ts";
+import { geometry } from "../layout.ts";
+import type { Routed } from "../route.ts";
 import { parseExpr } from "../parser.ts";
 import { MAX_WIDTH } from "../values.ts";
 import { Canvas } from "./canvas.ts";
@@ -54,6 +59,8 @@ const RESERVED = new Set([
 const LIMITS = { modules: 30, nodes: 400, edges: 800 };
 /** Grid spacing: parts snap so their left edge and first input pin sit on it. */
 const GRID = 20;
+/** How near a dragged part's pin has to come to another pin to snap onto it. */
+const MAGNET = 12;
 let gridIds = 0;
 
 function emptyLib(): HandLib {
@@ -80,7 +87,8 @@ function loadNode(x: unknown): Node | null {
       if (!isName(x["name"]) || !isWidth(x["w"]) || !["input", "output", "internal"].includes(x["role"] as string)) return null;
       return { kind: "wire", id, name: x["name"], w: x["w"], role: x["role"] as "input" | "output" | "internal" };
     case "reg":
-      return isWidth(x["w"]) ? { kind: "reg", id, w: x["w"] } : null;
+      if (!isWidth(x["w"]) || (x["name"] !== undefined && !isName(x["name"]))) return null;
+      return { kind: "reg", id, w: x["w"], ...(isName(x["name"]) ? { name: x["name"] } : {}) };
     case "const": {
       const v = x["v"];
       if (!isObj(v) || !isWidth(v["width"]) || typeof v["value"] !== "string" || !/^\d{1,20}$/.test(v["value"])) return null;
@@ -175,6 +183,8 @@ function normalize(lib: HandLib): void {
   for (const m of lib.modules) {
     m.nodes = m.nodes.filter((n) => n.kind !== "inst" || byName.has(n.module));
     m.nodes = m.nodes.map((n) => (n.kind === "inst" ? { ...n, ports: portsOf(byName.get(n.module)!) } : n));
+    // Registers saved before they had names get one.
+    for (const [i, n] of m.nodes.entries()) if (n.kind === "reg" && n.name === undefined) m.nodes[i] = { ...n, name: freeRegName(m) };
     const ids = new Map(m.nodes.map((n) => [n.id, n]));
     const pinOk = (p: PinRef, out: boolean, w: number) => {
       const n = ids.get(p.node);
@@ -191,6 +201,17 @@ function normalize(lib: HandLib): void {
     });
     for (const k of Object.keys(m.pos)) if (!ids.has(k)) delete m.pos[k];
   }
+}
+
+function hasName(m: HandModule, name: string): boolean {
+  return m.nodes.some((n) => (n.kind === "wire" || n.kind === "inst" || n.kind === "reg") && n.name === name);
+}
+
+/** The first of reg1, reg2, ... that is still free. */
+function freeRegName(m: HandModule): string {
+  let i = 1;
+  while (hasName(m, `reg${i}`)) i++;
+  return `reg${i}`;
 }
 
 /** Whether box `inner` contains box `outer`, however deeply (so `outer` can't contain `inner`). */
@@ -210,7 +231,7 @@ function toLibrary(lib: HandLib, root: string): Library {
 function problems(m: HandModule): { text: string; ids: string[] }[] {
   const out: { text: string; ids: string[] }[] = [];
   const driven = new Set(m.edges.map((e) => pinKey(e.to)));
-  const label = (n: Node) => (n.kind === "wire" ? n.name : n.kind === "inst" ? n.name : n.kind === "reg" ? "a register" : n.kind === "const" ? n.text : "a box");
+  const label = (n: Node) => (n.kind === "wire" ? n.name : n.kind === "inst" ? n.name : n.kind === "reg" ? (n.name ?? "a register") : n.kind === "const" ? n.text : "a box");
   for (const n of m.nodes) {
     if (n.kind === "wire" && n.role === "input") continue;
     for (const p of inputPins(n)) {
@@ -332,27 +353,6 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
     const q = p.pins.get(ref.pin);
     return q ? { x: p.x + q.x, y: p.y + q.y, side: q.side } : null;
   };
-  /** A connection's path: out to the right, across, into the left (or under a mux). */
-  const routeOf = (e: Edge): { x: number; y: number }[] => {
-    const a = pinPos(e.from);
-    const b = pinPos(e.to);
-    if (!a || !b) return [];
-    if (b.side === "b") {
-      const below = b.y + 10;
-      const mx = Math.max(a.x + 12, Math.min(b.x - 12, (a.x + b.x) / 2));
-      return [a, { x: mx, y: a.y }, { x: mx, y: below }, { x: b.x, y: below }, b];
-    }
-    if (b.x - a.x >= 24) {
-      const mx = Math.round((a.x + b.x) / 2);
-      return [a, { x: mx, y: a.y }, { x: mx, y: b.y }, b];
-    }
-    // Backwards: around above both ends.
-    const fromNode = mod().nodes.find((x) => x.id === e.from.node)!;
-    const toNode = mod().nodes.find((x) => x.id === e.to.node)!;
-    const top = Math.min(placed(fromNode).y, placed(toNode).y) - 16;
-    return [a, { x: a.x + 12, y: a.y }, { x: a.x + 12, y: top }, { x: b.x - 12, y: top }, { x: b.x - 12, y: b.y }, b];
-  };
-
   const gridId = `pg-grid-${++gridIds}`;
   let warnIds = new Set<string>();
   const render = () => {
@@ -361,7 +361,7 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
     warnIds = new Set(probs.flatMap((p) => p.ids));
     svg.replaceChildren();
     const ps = m.nodes.map(placed);
-    const maxX = Math.max(900, ...ps.map((p) => p.x + p.w + 200));
+    const maxX = Math.max(900, Math.floor(canvas.width()), ...ps.map((p) => p.x + p.w + 200));
     const maxY = Math.max(520, ...ps.map((p) => p.y + p.h + 160));
     svg.setAttribute("viewBox", `0 0 ${maxX} ${maxY}`);
     svg.dataset["w"] = String(maxX);
@@ -372,27 +372,26 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
     el("circle", { cx: 1, cy: 1, r: 1, class: "pg-grid-dot" }, pat);
     el("rect", { x: 0, y: 0, width: maxX, height: maxY, fill: `url(#${gridId})`, "pointer-events": "none" }, svg);
     const conns = el("g", {}, svg);
+    const routed: Routed = connectParts(ps, m.edges);
+    const kindOf = new Map(m.nodes.map((n) => [n.id, n.kind]));
+    // Wires whose input pin is snapped onto an output pin.
+    const snapped = new Set(m.edges.filter((e) => kindOf.get(e.to.node) === "wire").map((e) => e.to.node));
     for (const e of m.edges) {
-      const pts = routeOf(e);
-      if (pts.length < 2) continue;
-      const g = el("g", { class: "pg-conn" + (selected?.kind === "edge" && selected.id === e.id ? " pg-selected" : ""), "data-id": e.id }, conns);
+      const pts = routed.get(e.id);
+      if (!pts || pts.length < 2) continue;
+      const g = el("g", { class: "pg-conn" + (selected && (selected.id === e.id || (selected.id === e.to.node && snapped.has(e.to.node))) ? " pg-selected" : ""), "data-id": e.id }, conns);
       const d = pts.map((p, i) => `${i ? "L" : "M"} ${p.x} ${p.y}`).join(" ");
       el("path", { d, class: "pg-hitline" }, g);
       el("path", { d, class: "pg-line" }, g);
-      const segs = pts.slice(1).map((q, i) => [pts[i]!, q] as const);
-      const horiz = segs.filter(([p, q]) => p.y === q.y && Math.abs(q.x - p.x) >= 16);
-      const seg = horiz[horiz.length - 1] ?? segs[segs.length - 1]!;
-      arrow(g, { x: (seg[0].x + seg[1].x) / 2, y: (seg[0].y + seg[1].y) / 2 }, seg[1].x - seg[0].x, seg[1].y - seg[0].y);
-      if (e.w > 1) {
-        const first = segs.find(([p, q]) => p.y === q.y && Math.abs(q.x - p.x) >= 22);
-        if (first) busMark(g, { x: first[0].x + Math.sign(first[1].x - first[0].x) * 20, y: first[0].y }, e.w);
-      }
+      // The beginning of a named wire is part of it, and needs no arrow of its own.
+      if (!snapped.has(e.to.node)) marks(g, pts, kindOf.get(e.from.node) === "wire" ? 1 : e.w);
     }
     const nodes = el("g", {}, svg);
     for (const p of ps) {
       const cls = ["pg-node", `pg-${p.node.kind}`];
       if (selected?.kind === "node" && selected.id === p.node.id) cls.push("pg-selected");
       if (warnIds.has(p.node.id)) cls.push("pg-warned");
+      if (snapped.has(p.node.id)) cls.push("pg-snapped");
       const g = el("g", { class: cls.join(" "), "data-id": p.node.id }, nodes);
       drawNode(g, p);
       if (p.node.kind === "wire" && p.node.role !== "internal") {
@@ -404,6 +403,7 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
     for (const p of ps) {
       for (const [pin, q] of p.pins) {
         const isOut = outputPins(p.node).some((o) => o.pin === pin);
+        if (!isOut && snapped.has(p.node.id)) continue;
         el("circle", { cx: p.x + q.x, cy: p.y + q.y, r: 7, class: `pg-handle ${isOut ? "pg-out" : "pg-in"}`, "data-pin": `${p.node.id}.${pin}` }, handles);
       }
     }
@@ -415,7 +415,7 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
         const s = h("select", { "aria-label": "Box being edited" });
         for (const x of lib.modules) {
           const o = h("option", { value: x.name });
-          o.textContent = x.name === lib.root ? `${x.name} (the main circuit)` : `box ${x.name}`;
+          o.textContent = x.name === lib.root ? `${x.name} (top)` : `box ${x.name}`;
           o.selected = x.name === current;
           s.append(o);
         }
@@ -429,7 +429,7 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
     );
     if (mode === "edit") {
       if (m.nodes.length === 0) {
-        f.setStatus("An empty circuit. Add wires, expressions and registers with the buttons above, then drag between pins to connect them. Parts snap to the grid; hold Shift while dragging to place one freely.");
+        f.setStatus("An empty circuit. Add wires, expressions and registers with the buttons above, then connect them by dragging from pin to pin, or by dropping one pin onto another. Parts snap to the grid; hold Shift while dragging to place one freely.");
       } else if (probs.length) {
         f.setStatus(`${probs.length} thing${probs.length === 1 ? "" : "s"} to fix before every pin can get a value: ${probs.slice(0, 3).map((p) => p.text).join("; ")}${probs.length > 3 ? "; ..." : ""}.`, "warn");
       } else f.setStatus("Every input pin is connected and there is no combinational cycle. Press “run” to execute it.", "ok");
@@ -465,11 +465,10 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
     const g = geometry(n);
     return spot(g.w, g.h);
   };
-  const nameTaken = (name: string) => mod().nodes.some((n) => (n.kind === "wire" || n.kind === "inst") && n.name === name);
   const checkName = (name: string): string | null => {
     if (!NAME.test(name)) return "a name is a letter or _, then letters, digits or _ (at most 32)";
     if (RESERVED.has(name)) return `${name} is a SystemVerilog keyword`;
-    if (nameTaken(name)) return `there is already something named ${name} here`;
+    if (hasName(mod(), name)) return `there is already something named ${name} here`;
     return null;
   };
   const anchor = (b: HTMLElement) => {
@@ -498,12 +497,14 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
     });
 
   const addRegister = (b: HTMLElement) =>
-    popover(f.root, anchor(b), [{ label: "width (bits)", value: "1" }], ([width = "1"]) => {
+    popover(f.root, anchor(b), [{ label: "name", value: freeRegName(mod()) }, { label: "width (bits)", value: "1" }], ([name = "", width = "1"]) => {
+      const bad = checkName(name.trim());
+      if (bad) return bad;
       const w = Number(width);
       if (!Number.isInteger(w) || w < 1 || w > MAX_WIDTH) return `the width is a whole number from 1 to ${MAX_WIDTH}`;
       change(() => {
         const id = fresh("n");
-        const n: Node = { kind: "reg", id, w };
+        const n: Node = { kind: "reg", id, w, name: name.trim() };
         mod().pos[id] = snapPos(n, spotFor(n));
         mod().nodes.push(n);
         selected = { kind: "node", id };
@@ -519,6 +520,8 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
       try {
         e = checkExpr(text, parseExpr(text), widths);
       } catch (err) {
+        const reg = mod().nodes.find((n) => n.kind === "reg" && n.name !== undefined && new RegExp(`\\b${n.name}\\b`).test(text));
+        if (reg?.kind === "reg") return `${reg.name} is a register: connect its output pin to a wire, and use that wire here`;
         if (err instanceof SvError) return err.message.replace("isn't declared", "isn't a wire here: make it first with “wire”");
         return String(err);
       }
@@ -620,7 +623,7 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
         current = n;
         selected = null;
       });
-      f.setStatus(`Editing box ${n}. Its “input” and “output” wires are its ports. Switch back to the main circuit with the menu above the drawing.`);
+      f.setStatus(`Editing box ${n}. Its “input” and “output” wires are its ports. Go back with the menu above the drawing, or press “make top” to run this box itself.`);
       return null;
     });
 
@@ -648,11 +651,11 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
 
   const rename = (b: HTMLElement) => {
     const n = selected?.kind === "node" ? mod().nodes.find((x) => x.id === selected!.id) : undefined;
-    if (!n || (n.kind !== "wire" && n.kind !== "inst")) {
-      f.setStatus("Select a wire or a box first, then rename it.", "warn");
+    if (!n || (n.kind !== "wire" && n.kind !== "inst" && n.kind !== "reg")) {
+      f.setStatus("Select a wire, a register or a box first, then rename it.", "warn");
       return;
     }
-    popover(f.root, anchor(b), [{ label: "new name", value: n.name }], ([name = ""]) => {
+    popover(f.root, anchor(b), [{ label: "new name", value: n.name ?? "" }], ([name = ""]) => {
       const nn = name.trim();
       if (nn === n.name) return null;
       const bad = checkName(nn);
@@ -683,7 +686,7 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
 
   const deleteBox = () => {
     if (current === lib.root) {
-      f.setStatus("The main circuit can't be deleted; use “clear” to empty it.", "warn");
+      f.setStatus(`${current} is the top circuit, so it can't be deleted: make another box the top one first, or use “clear”.`, "warn");
       return;
     }
     const gone = current;
@@ -693,6 +696,17 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
       current = lib.root;
       selected = null;
     });
+  };
+
+  const makeTop = () => {
+    if (current === lib.root) {
+      f.setStatus(`${current} is already the top circuit.`);
+      return;
+    }
+    change(() => {
+      lib.root = current;
+    });
+    f.setStatus(`${current} is now the top circuit: “run” runs it, with its inputs for you to set.`);
   };
 
   const clear = () => {
@@ -743,8 +757,8 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
     if (s.inp && t.out) [s, t] = [t, s];
     if (!s.out || !t.inp) return "connect an output pin (on the right) to an input pin (on the left)";
     if (s.node.id === t.node.id && s.node.kind !== "wire") return "that would connect a box to itself";
-    if (t.node.kind === "wire" && t.node.role === "input" && current === lib.root) {
-      return `${t.node.name} is an input of the main circuit: its value comes from outside`;
+    if (t.node.kind === "wire" && t.node.role === "input") {
+      return `${t.node.name} is an input of ${current}: its value comes from outside`;
     }
     if (s.out.w !== t.inp.w) return `widths must match: that output is ${s.out.w} bit${s.out.w === 1 ? "" : "s"}, the input ${t.inp.w}`;
     if (m.edges.some((e) => e.to.node === t.node.id && e.to.pin === t.pin)) {
@@ -754,6 +768,45 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
       m.edges.push({ id: fresh("e"), from: { node: s.node.id, pin: s.pin }, to: { node: t.node.id, pin: t.pin }, w: s.out!.w });
     });
     return null;
+  };
+
+  /** Pairs of an output pin and an input pin with no driver, one on part `id` and the other not, at most `reach` apart. */
+  const pinsNear = (id: string, reach: number): { mine: string; other: string; dx: number; dy: number }[] => {
+    const pinsOf = (n: Node, out: boolean) =>
+      (out ? outputPins(n) : inputPins(n)).map((p) => ({ key: `${n.id}.${p.pin}`, at: pinPos({ node: n.id, pin: p.pin })! }));
+    const driven = new Set(mod().edges.map((e) => pinKey(e.to)));
+    // Nothing in this circuit can drive its input wires.
+    for (const n of mod().nodes) if (n.kind === "wire" && n.role === "input") driven.add(`${n.id}.i`);
+    const part = mod().nodes.find((n) => n.id === id)!;
+    const others = mod().nodes.filter((n) => n.id !== id);
+    const pairs = [false, true].flatMap((out) =>
+      pinsOf(part, out).flatMap((p) =>
+        others.flatMap((n) => pinsOf(n, !out)).flatMap((q) => {
+          const [dx, dy] = [q.at.x - p.at.x, q.at.y - p.at.y];
+          return driven.has(out ? q.key : p.key) || Math.hypot(dx, dy) > reach ? [] : [{ mine: p.key, other: q.key, dx, dy }];
+        }),
+      ),
+    );
+    return pairs.sort((a, b) => Math.hypot(a.dx, a.dy) - Math.hypot(b.dx, b.dy));
+  };
+  /** Connects the pins of a part that was just dropped onto other parts' pins. */
+  const snapPins = (id: string, before: string): void => {
+    const used = new Set<string>();
+    for (const { mine, other } of pinsNear(id, 0.5)) {
+      const input = mod().nodes.some((n) => inputPins(n).some((p) => `${n.id}.${p.pin}` === mine)) ? mine : other;
+      if (used.has(input)) continue;
+      used.add(input);
+      const msg = connect(mine, other);
+      undo.pop(); // one undo takes back the move and the connection
+      if (msg) {
+        // They can't be connected, so they shouldn't look as if they were.
+        lib = loadLib(before) ?? lib;
+        save();
+        render();
+        f.setStatus(msg, "warn");
+        return;
+      }
+    }
   };
 
   let drag:
@@ -788,6 +841,7 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
       svg.setPointerCapture(ev.pointerId);
     }
     render();
+    if (!isNode) f.setStatus("Press Delete to disconnect the two pins.");
     svg.focus({ preventScroll: true });
     ev.preventDefault();
   });
@@ -801,9 +855,17 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
       const raw = { x: p.x - drag.dx, y: p.y - drag.dy };
       const moving = drag.id;
       const node = mod().nodes.find((n) => n.id === moving)!;
-      // Shift moves freely (Alt-drag moves windows on many desktops); otherwise the part snaps to the grid.
-      const { x, y } = ev.shiftKey ? { x: Math.max(0, Math.round(raw.x)), y: Math.max(0, Math.round(raw.y)) } : snapPos(node, raw);
+      // Shift moves freely (Alt-drag moves windows on many desktops); otherwise the part snaps, to a pin or to the grid.
       const cur = mod().pos[drag.id];
+      let to = { x: Math.max(0, Math.round(raw.x)), y: Math.max(0, Math.round(raw.y)) };
+      if (!ev.shiftKey) {
+        // Onto a pin it could be connected to, if one is near; otherwise onto the grid.
+        mod().pos[drag.id] = raw;
+        const near = pinsNear(drag.id, MAGNET)[0];
+        to = near ? { x: raw.x + near.dx, y: raw.y + near.dy } : snapPos(node, raw);
+        if (cur) mod().pos[drag.id] = cur;
+      }
+      const { x, y } = to;
       if (!cur || cur.x !== x || cur.y !== y) {
         mod().pos[drag.id] = { x, y };
         drag.moved = true;
@@ -828,6 +890,7 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
       undo.push(d.before);
       redo.length = 0;
       save();
+      snapPins(d.id, d.before);
     }
   });
   svg.addEventListener("dblclick", (ev) => {
@@ -861,19 +924,20 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
   const runFrame: Frame = { root: f.root, toolbar: runToolbar, body: runBody, status: f.status, setStatus: f.setStatus };
   const startRun = () => {
     normalize(lib);
-    const probs = lib.modules.flatMap((m) => problems(m).map((p) => `${m.name === lib.root ? "" : `in box ${m.name}: `}${p.text}`));
+    const probs = lib.modules.filter((m) => contains(lib, lib.root, m.name)).flatMap((m) => problems(m).map((p) => `${m.name === lib.root ? "" : `in box ${m.name}: `}${p.text}`));
     let flat;
     let drawing;
     try {
       const library = toLibrary(lib, lib.root);
       flat = flatten(library);
-      drawing = layout(library, { open: true });
+      const pos: Arrangement = new Map(lib.modules.map((m) => [m.name, m.pos]));
+      drawing = arrange(library, pos);
     } catch (err) {
       f.setStatus(String(err instanceof Error ? err.message : err), "error");
       return;
     }
     if (flat.nodes.length === 0) {
-      f.setStatus("The main circuit is empty: there is nothing to run.", "warn");
+      f.setStatus(`${lib.root} is empty: there is nothing to run.`, "warn");
       return;
     }
     mode = "run";
@@ -905,7 +969,7 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
     const b: HTMLButtonElement = button(label, title, () => fn(b), cls);
     return b;
   };
-  const runBtn = button("run ▸", "Run the main circuit, as in “Execution of Circuits”", () => (mode === "edit" ? startRun() : stopRun()), "pg-primary");
+  const runBtn = button("run ▸", "Run the top circuit, as in “Execution of Circuits”", () => (mode === "edit" ? startRun() : stopRun()), "pg-primary");
   const editTools = h(
     "div",
     { class: "pg-edit-tools" },
@@ -917,17 +981,18 @@ export function editorWindow(opts: { expand?: () => void; close?: () => void } =
     group(
       btn("new box", "Define a box of your own", newBox),
       btn("insert box", "Put one of your boxes into this circuit", insertBox),
+      btn("make top", "Make the box being edited the top circuit: the one that runs", makeTop),
       btn("delete box", "Delete the box being edited", deleteBox),
     ),
     group(
-      btn("rename", "Rename the selected wire or box", rename),
+      btn("rename", "Rename the selected wire, register or box", rename),
       btn("delete", "Delete what is selected (Delete key)", remove),
       btn("undo", "Undo (Ctrl+Z)", doUndo),
       btn("redo", "Redo (Ctrl+Shift+Z)", doRedo),
       btn("clear", "Start again with an empty editor", clear),
     ),
   );
-  f.toolbar.append(editTools, group(runBtn));
+  f.toolbar.append(group(runBtn), editTools);
   render();
   return f;
 }

@@ -2,6 +2,7 @@
 // with the window's name set into the top edge, a toolbar, a body and a
 // status line read out to screen readers.
 
+import type { Design } from "../check.ts";
 import { button, h } from "./dom.ts";
 
 export interface Frame {
@@ -12,7 +13,15 @@ export interface Frame {
   setStatus(text: string, kind?: "info" | "ok" | "warn" | "error"): void;
 }
 
-export function frame(title: string, opts: { expand?: () => void; close?: () => void } = {}): Frame {
+export interface WindowOptions {
+  readonly expand?: () => void;
+  readonly close?: () => void;
+  /** The name of the top module, if the reader chose one, and how to choose another. */
+  readonly top?: string | undefined;
+  readonly setTop?: (name: string) => void;
+}
+
+export function frame(title: string, opts: WindowOptions = {}): Frame {
   const toolbar = h("div", { class: "pg-toolbar", role: "toolbar" });
   const body = h("div", { class: "pg-body" });
   const status = h("div", { class: "pg-status", role: "status", "aria-live": "polite" });
@@ -32,4 +41,19 @@ export function frame(title: string, opts: { expand?: () => void; close?: () => 
 /** A line of buttons in the toolbar, separated from the next group. */
 export function group(...items: HTMLElement[]): HTMLElement {
   return h("div", { class: "pg-group-btns" }, ...items);
+}
+
+/** A menu to choose the top module; nothing if there is only one module. */
+export function topMenu(design: Design, opts: WindowOptions): HTMLElement[] {
+  const { setTop } = opts;
+  if (!setTop || design.modules.size < 2) return [];
+  const menu = h("select", { class: "pg-top" });
+  for (const m of [...design.modules.values()].sort((a, b) => a.span.start - b.span.start)) {
+    const o = h("option", { value: m.name });
+    o.textContent = m.name;
+    o.selected = m.name === design.root;
+    menu.append(o);
+  }
+  menu.addEventListener("change", () => setTop(menu.value));
+  return [h("label", { class: "pg-group-btns", title: "The top-level module" }, "top module", menu)];
 }

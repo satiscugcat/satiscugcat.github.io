@@ -23,5 +23,7 @@ code of the nearest SystemVerilog block above it.
 - `src/construct.ts`: code to circuit, one statement at a time.
 - `src/simCircuit.ts`, `src/simSV.ts`: the two ways of executing, as the
   tutorial describes them.
-- `src/layout.ts`, `src/draw.ts`: drawing circuits.
+- `src/layout.ts`, `src/draw.ts`: laying out circuits built from code, and drawing.
+- `src/arrange.ts`, `src/route.ts`: circuits arranged by hand: placing opened
+  boxes, and routing the connections around the parts.
 - `src/ui/`: the windows, the workbench and the circuit editor.
