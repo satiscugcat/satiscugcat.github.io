@@ -153,7 +153,9 @@ export function codeWindow(src: string, opts: WindowOptions = {}): Frame {
   }
   const { design, flat } = c;
   const stmtSpans = [...design.modules.values()].flatMap((m) => m.stmts.map((s) => s.span));
-  const code = new CodePanel(src, stmtSpans);
+  const { end } = design.modules.get(design.root)!.span;
+  const rootEnd = { start: end - "endmodule".length, end };
+  const code = new CodePanel(src, [...stmtSpans, rootEnd]);
   const regs = registerKeys(design);
   const ins = inputKeys(design);
   let state = new Map<string, BV>([...regs].map(([k, w]) => [k, bv(w, 0n)]));
@@ -211,12 +213,12 @@ export function codeWindow(src: string, opts: WindowOptions = {}): Frame {
       table.append(body);
     }
     tableEl.replaceChildren(table);
-    // The arrow and the environment.
+    // The step just taken, which the status line describes, and the environment.
     const fr = run.frame;
-    const at = run.done ? null : fr.pc < fr.module.stmts.length ? fr.module.stmts[fr.pc]!.span.start : fr.module.span.end - "endmodule".length;
-    code.arrow(at);
     const last = run.events[run.events.length - 1];
-    code.mark("pg-mark-current", last && last.k !== "iteration" ? [last.span] : []);
+    const at = last && (last.k === "iteration" ? rootEnd : last.span);
+    code.mark("pg-mark-current", at ? [at] : []);
+    code.arrow(at ? at.start : null);
     // A line each, so that the table doesn't move as the environment changes.
     envEl.replaceChildren(h("div", {}, `Iteration ${run.iteration}`), h("div", {}, `Environment: ${fr.path ? displayKey(fr.path).slice(0, -1) : "(empty)"}`));
     cycleLabel.textContent = `cycle ${cycle}`;
