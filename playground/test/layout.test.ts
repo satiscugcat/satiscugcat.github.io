@@ -46,3 +46,41 @@ test("layout of the examples", () => {
 test("layout of 200 random programs", () => {
   for (let i = 0; i < 200; i++) checkLayout(randomProgram(5000 + i * 104729, `q${i}`).src);
 });
+
+const DIGIT = `module digit(input logic clk, input logic rst, input logic step, output logic [3:0] count, output logic carry);
+  logic [3:0] count_q, count_n;
+  assign carry = step && count_q == 4'd9;
+  assign count_n = rst || carry ? 4'd0 : step ? count_q + 4'd1 : count_q;
+  always_ff @(posedge clk) count_q <= count_n;
+  assign count = count_q;
+endmodule
+`;
+const SWAP = `module swap(input logic clk, output logic [3:0] a, output logic [3:0] b);
+  always_ff @(posedge clk) begin a <= b; b <= a; end
+endmodule
+`;
+
+test("drawings have no big gaps, and no two wires on top of each other", () => {
+  for (const src of [COUNTER, FEEDBACK, COMB_CYCLE, TOGGLE, DIGIT, SWAP]) {
+    const d = layout(construct(check(src, parse(src))).lib, { open: true });
+    let bottom = Infinity;
+    for (const n of [...d.nodes].sort((a, b) => a.y - b.y)) {
+      assert.ok(n.y - bottom <= 80, `a gap of ${n.y - bottom} above ${n.node.id}`);
+      bottom = Math.max(bottom === Infinity ? 0 : bottom, n.y + n.h);
+    }
+    const flat = d.routes.flatMap((r) => r.points.slice(1).map((q, i) => ({ from: r.from, p: r.points[i]!, q }))).filter((s) => s.p.y === s.q.y);
+    for (const s of flat) {
+      for (const t of flat) {
+        if (s.from === t.from || Math.abs(s.p.y - t.p.y) > 1) continue;
+        const shared = Math.min(Math.max(s.p.x, s.q.x), Math.max(t.p.x, t.q.x)) - Math.max(Math.min(s.p.x, s.q.x), Math.min(t.p.x, t.q.x));
+        assert.ok(shared <= 2, `${s.from} and ${t.from} share ${shared} at y = ${s.p.y}`);
+      }
+    }
+  }
+});
+
+test("an output is to the right of the register that drives it", () => {
+  const d = layout(construct(check(SWAP, parse(SWAP))).lib, { open: true });
+  const x = (id: string) => d.nodes.find((n) => n.node.id === id)!.x;
+  for (const name of ["a", "b"]) assert.ok(x(`w:${name}`) > x(`r:${name}`));
+});

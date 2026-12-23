@@ -295,13 +295,16 @@ function layoutModule(lib: Library, name: string, prefix: string, opts: LayoutOp
     };
   });
 
-  // 1. Break cycles: connections out of registers go back; then a depth-first
-  //    search turns any remaining cycle's closing connection back too.
+  // 1. Break cycles: connections out of registers go back, or if they lead to an
+  //    output port, which is to the right of everything, the ones out of that
+  //    do. Then a depth-first search turns any remaining cycle's closing
+  //    connection back too.
+  const isOutput = (n: LNode): boolean => n.node?.kind === "wire" && n.node.role === "output";
   const out = new Map<string, LEdge[]>();
   for (const id of order) out.set(id, []);
   for (const e of edges) {
     const n = nodes.get(e.fromNode)!;
-    if (n.node?.kind === "reg") e.back = true;
+    if (n.node?.kind === "reg" ? !isOutput(nodes.get(e.toNode)!) : isOutput(n)) e.back = true;
     else out.get(e.fromNode)!.push(e);
   }
   const state = new Map<string, 1 | 2>();
@@ -460,35 +463,54 @@ function layoutModule(lib: Library, name: string, prefix: string, opts: LayoutOp
       links.push({ a, ak: i === 0 ? e.from : null, b, bk: i + 2 === chain.length ? e.to : null });
     }
   }
+  // Puts a column's nodes as near to where they want to be as they fit, in
+  // order. Nodes that would overlap form a block, which goes where its median
+  // node wants it: so they make room for each other both up and down.
   const place = (l: LNode[], desired: Map<string, number>) => {
-    let bottom = -Infinity;
+    const blocks: { nodes: LNode[]; offsets: number[]; h: number; wants: number[]; y: number }[] = [];
     for (const n of l) {
-      const want = desired.get(n.id) ?? (bottom === -Infinity ? 0 : bottom + NODE_GAP);
-      const gap = n.kind === "dummy" ? NODE_GAP / 2 : NODE_GAP;
-      n.y = bottom === -Infinity ? want : Math.max(want, bottom + gap);
-      bottom = n.y + n.h;
+      const want = desired.get(n.id);
+      let b = { nodes: [n], offsets: [0], h: n.h, wants: want === undefined ? [] : [want], y: want ?? 0 };
+      for (let a = blocks[blocks.length - 1]; a; a = blocks[blocks.length - 1]) {
+        const gap = b.nodes[0]!.kind === "dummy" ? NODE_GAP / 2 : NODE_GAP;
+        if (a.wants.length && b.wants.length && a.y + a.h + gap <= b.y) break;
+        blocks.pop();
+        const shift = a.h + gap;
+        const wants = [...a.wants, ...b.wants.map((w) => w - shift)].sort((p, q) => p - q);
+        b = { nodes: [...a.nodes, ...b.nodes], offsets: [...a.offsets, ...b.offsets.map((o) => o + shift)], h: shift + b.h, wants, y: wants[(wants.length - 1) >> 1] ?? 0 };
+      }
+      blocks.push(b);
     }
+    for (const b of blocks) b.nodes.forEach((n, i) => (n.y = b.y + b.offsets[i]!));
   };
   const median = (xs: number[]) => {
     const s = [...xs].sort((a, b) => a - b);
     return s.length ? (s[Math.floor((s.length - 1) / 2)]! + s[Math.floor(s.length / 2)]!) / 2 : undefined;
   };
-  for (let pass = 0; pass < 3; pass++) {
-    for (let li = 0; li <= maxLayer; li++) {
-      const desired = new Map<string, number>();
-      for (const n of layers[li]!) {
-        const ys = links.filter((k) => k.b === n).map((k) => pinY(k.a, k.ak) - pinOffset(n, k.bk));
-        const m = median(ys);
-        if (m !== undefined) desired.set(n.id, m);
-        else if (pass > 0) {
-          const ys2 = links.filter((k) => k.a === n).map((k) => pinY(k.b, k.bk) - pinOffset(n, k.ak));
-          const m2 = median(ys2);
-          if (m2 !== undefined) desired.set(n.id, m2);
-          else desired.set(n.id, n.y);
-        }
-      }
-      place(layers[li]!, desired);
+  /** Where a node's neighbours in the columns to one side would like it to be. */
+  const wanted = (n: LNode, side: "left" | "right"): number | undefined =>
+    median(side === "left"
+      ? links.filter((k) => k.b === n).map((k) => pinY(k.a, k.ak) - pinOffset(n, k.bk))
+      : links.filter((k) => k.a === n).map((k) => pinY(k.b, k.bk) - pinOffset(n, k.ak)));
+  const settle = (li: number, side: "left" | "right", first: boolean) => {
+    const desired = new Map<string, number>();
+    for (const n of layers[li]!) {
+      const y = wanted(n, side) ?? (first ? undefined : wanted(n, side === "left" ? "right" : "left") ?? n.y);
+      if (y !== undefined) desired.set(n.id, y);
     }
+    place(layers[li]!, desired);
+  };
+  for (let pass = 0; pass < 8; pass++) {
+    for (let li = 0; li <= maxLayer; li++) settle(li, "left", pass === 0);
+    if (pass < 7) for (let li = maxLayer; li >= 0; li--) settle(li, "right", false);
+  }
+  // Close up stretches with nothing in them at all.
+  let bottom = -Infinity;
+  let closed = 0;
+  for (const n of [...all].sort((a, b) => a.y - b.y)) {
+    if (bottom > -Infinity) closed += Math.max(0, n.y - bottom - 2 * NODE_GAP);
+    bottom = Math.max(bottom, n.y + n.h);
+    n.y -= closed;
   }
 
   // 7. Back connections run in lanes above everything.
@@ -500,25 +522,34 @@ function layoutModule(lib: Library, name: string, prefix: string, opts: LayoutOp
   const height = Math.max(...all.map((n) => n.y + n.h), top) + 6;
 
   // 8. Routes. Each column gap has a track for each connection that bends there.
+  // Each bend goes from one height to another: the first pass over the
+  // connections collects them, and the second has their places.
+  const bends = new Map<number, Map<string, { left: number; right: number }>>();
   const trackX = new Map<string, number>();
-  const used = new Map<number, number>();
-  const track = (ch: number, id: string): number => {
-    const k = `${ch}|${id}`;
-    const got = trackX.get(k);
-    if (got !== undefined) return got;
-    const i = used.get(ch) ?? 0;
-    used.set(ch, i + 1);
-    const start = ch === 0 ? 4 : layerX[ch - 1]! + layerW[ch - 1]! + LAYER_GAP / 2;
-    const xx = start + i * TRACK;
-    trackX.set(k, xx);
-    return xx;
+  const track = (ch: number, id: string, left = NaN, right = NaN): number => {
+    const inGap = bends.get(ch) ?? new Map<string, { left: number; right: number }>();
+    bends.set(ch, inGap);
+    if (!inGap.has(id)) inGap.set(id, { left, right });
+    return trackX.get(`${ch}|${id}`) ?? 0;
+  };
+  const placeTracks = () => {
+    for (const [ch, inGap] of bends) {
+      const start = ch === 0 ? 4 : layerX[ch - 1]! + layerW[ch - 1]! + LAYER_GAP / 2;
+      const left = [...inGap];
+      for (let i = 0; left.length; i++) {
+        // A wire that comes in at the height where another goes on has to
+        // bend before that one does, or they would lie on top of each other.
+        const free = left.findIndex(([id, b]) => !left.some(([other, o]) => other !== id && Math.abs(o.left - b.right) < 3));
+        const [[id]] = left.splice(Math.max(0, free), 1) as [[string, unknown]];
+        trackX.set(`${ch}|${id}`, start + i * TRACK);
+      }
+    }
   };
   const absPin = (key: string): Pt => {
     const n = nodes.get(pinOwner.get(key)!)!;
     const p = n.pins.get(key)!;
     return { x: n.x + p.x, y: n.y + p.y };
   };
-  const routes: Route[] = [];
   const siblings = new Map<string, LEdge[]>();
   for (const e of edges) siblings.set(e.from, [...(siblings.get(e.from) ?? []), e]);
   const fans = new Map<string, number>();
@@ -535,7 +566,7 @@ function layoutModule(lib: Library, name: string, prefix: string, opts: LayoutOp
   const orderedEdges = [...edges].sort(
     (a, b) => absPin(a.from).y - absPin(b.from).y || Math.abs(fans.get(b.id)!) - Math.abs(fans.get(a.id)!),
   );
-  for (const e of orderedEdges) {
+  const connect = (e: LEdge): Route => {
     const pin = absPin(e.from);
     const k = fans.get(e.id)!;
     const a = k === 0 ? pin : { x: pin.x + FAN, y: pin.y + k * FAN };
@@ -545,8 +576,8 @@ function layoutModule(lib: Library, name: string, prefix: string, opts: LayoutOp
     const pts: Pt[] = [pin, a];
     if (e.back) {
       const lane = 4 + backs.indexOf(e) * LANE;
-      const x1 = track(nodes.get(e.fromNode)!.layer + 1, `${e.id}~out`);
-      const x2 = track(toNode.layer, `${e.id}~in`);
+      const x1 = track(nodes.get(e.fromNode)!.layer + 1, `${e.id}~out`, a.y);
+      const x2 = track(toNode.layer, `${e.id}~in`, NaN, toSide === "b" ? height : b.y);
       pts.push({ x: x1, y: a.y }, { x: x1, y: lane }, { x: x2, y: lane });
       if (toSide === "b") pts.push({ x: x2, y: height }, { x: b.x, y: height }, b);
       else pts.push({ x: x2, y: b.y }, b);
@@ -558,14 +589,14 @@ function layoutModule(lib: Library, name: string, prefix: string, opts: LayoutOp
         const last = i + 1 === chain.length;
         const ty = last ? (toSide === "b" ? cur.y : b.y) : n.y;
         if (ty !== cur.y) {
-          const tx = track(nodes.get(chain[i - 1]!)!.layer + 1, e.id);
+          const tx = track(nodes.get(chain[i - 1]!)!.layer + 1, e.id, cur.y, ty);
           pts.push({ x: tx, y: cur.y }, { x: tx, y: ty });
         }
         if (last) {
           if (toSide === "b") {
             // Into a pin underneath (a multiplexer's select): along, then up.
             const below = n.y + n.h + 8;
-            const tx = track(nodes.get(chain[i - 1]!)!.layer + 1, e.id);
+            const tx = track(nodes.get(chain[i - 1]!)!.layer + 1, e.id, cur.y, below);
             if (pts[pts.length - 1]!.x !== tx) pts.push({ x: tx, y: cur.y });
             pts.push({ x: tx, y: below }, { x: b.x, y: below }, b);
           } else pts.push(b);
@@ -575,8 +606,11 @@ function layoutModule(lib: Library, name: string, prefix: string, opts: LayoutOp
         }
       }
     }
-    routes.push({ id: e.id, from: e.from, to: e.to, w: e.w, points: simplify(pts), back: e.back, ...(e.origin !== undefined ? { origin: e.origin } : {}) });
-  }
+    return { id: e.id, from: e.from, to: e.to, w: e.w, points: simplify(pts), back: e.back, ...(e.origin !== undefined ? { origin: e.origin } : {}) };
+  };
+  orderedEdges.forEach(connect);
+  placeTracks();
+  const routes = orderedEdges.map(connect);
 
   // Everything, with opened submodules' contents moved into place.
   const placed: PlacedNode[] = [];
