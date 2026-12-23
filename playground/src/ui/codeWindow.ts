@@ -18,6 +18,7 @@ import { CodePanel } from "./code.ts";
 import { compile, errorView } from "./compile.ts";
 import { button, h, popover } from "./dom.ts";
 import { frame, group, topMenu } from "./frame.ts";
+import { stepsWith } from "./keys.ts";
 import type { Frame, WindowOptions } from "./frame.ts";
 
 /** The ports of an instance that have no value yet, as a sentence (or nothing). */
@@ -280,7 +281,7 @@ export function codeWindow(src: string, opts: WindowOptions = {}): Frame {
   };
   f.toolbar.append(
     group(
-      button("step", "Execute one statement", () => after(run.step()), "pg-primary"),
+      stepsWith(button("step", "Execute one statement", () => after(run.step()), "pg-primary"), "ArrowRight"),
       button("iteration", "Run to the end of this iteration", () => {
         run.finishIteration();
         after(run.events[run.events.length - 1] ?? null);
@@ -289,7 +290,7 @@ export function codeWindow(src: string, opts: WindowOptions = {}): Frame {
         run.run();
         after(run.events[run.events.length - 1] ?? null, null);
       }),
-      button("undo step", "Take back the last step, clock tick or change of a value", back),
+      stepsWith(button("undo step", "Take back the last step, clock tick or change of a value", back), "ArrowLeft"),
     ),
     group(
       button("next cycle", "Run to the fixed point, then clock the registers", nextCycle),

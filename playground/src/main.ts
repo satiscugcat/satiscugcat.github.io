@@ -23,6 +23,7 @@
 import type { Exercise } from "./exercises.ts";
 import { EXERCISES } from "./exercises.ts";
 import { closedTask, exerciseWindow } from "./ui/exerciseWindow.ts";
+import { listenForKeys } from "./ui/keys.ts";
 import { openOverlay } from "./ui/overlay.ts";
 import type { Mode } from "./ui/workbench.ts";
 import { makeWindow, MODES, openWorkbench } from "./ui/workbench.ts";
@@ -93,6 +94,7 @@ function start(el: HTMLElement): void {
 }
 
 function init(): void {
+  listenForKeys();
   const embeds = [...document.querySelectorAll<HTMLElement>(".pg-embed, .exercise[data-exercise]")];
   if (typeof IntersectionObserver === "undefined") {
     embeds.forEach(start);

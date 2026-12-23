@@ -40,4 +40,5 @@ module of its own. Why these exercises: `notes/verilog-exercises.org`.
   boxes, and routing the connections around the parts.
 - `src/typing.ts`: what Tab, Enter and brackets do in a box for code.
 - `src/exercises.ts`: the exercises, and the check of an answer.
-- `src/ui/`: the windows, the workbench, the exercises and the circuit editor.
+- `src/ui/`: the windows, the workbench, the exercises and the circuit editor;
+  `keys.ts` lets the left and right arrow keys step through a window.

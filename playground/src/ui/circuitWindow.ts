@@ -15,6 +15,7 @@ import { Canvas } from "./canvas.ts";
 import { compile, errorView } from "./compile.ts";
 import { button, h, popover } from "./dom.ts";
 import { frame, group, topMenu } from "./frame.ts";
+import { stepsWith } from "./keys.ts";
 import type { Frame, WindowOptions } from "./frame.ts";
 
 /** The nodes and connections these rules used. */
@@ -141,10 +142,10 @@ export function circuitRunner(f: Frame, flat: Flat, view: CircuitView, canvas: C
 
   f.toolbar.append(
     group(
-      button("step", "Apply one rule", stepOne, "pg-primary"),
+      stepsWith(button("step", "Apply one rule", stepOne, "pg-primary"), "ArrowRight"),
       button("wave", "Apply every rule that applies now", wave),
       button("to the end", "Apply rules until none applies", toEnd),
-      button("undo step", "Take back the last rule, clock tick or change of a value", back),
+      stepsWith(button("undo step", "Take back the last rule, clock tick or change of a value", back), "ArrowLeft"),
     ),
     group(
       button("next cycle", "Run to the end of this cycle, then clock the registers", nextCycle),

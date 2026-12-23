@@ -15,6 +15,7 @@ import { CodePanel } from "./code.ts";
 import { compile, errorView } from "./compile.ts";
 import { button, h } from "./dom.ts";
 import { frame, group, topMenu } from "./frame.ts";
+import { stepsWith } from "./keys.ts";
 import type { Frame, WindowOptions } from "./frame.ts";
 
 /** The most room a small drawing takes up in its box. */
@@ -158,8 +159,8 @@ export function constructWindow(src: string, opts: WindowOptions = {}): Frame {
   f.toolbar.append(
     group(
       button("⏮", "Back to the start", () => go(-1)),
-      button("◀", "One statement back", () => go(cur - 1)),
-      button("▶", "Read the next statement", () => go(cur + 1), "pg-primary"),
+      stepsWith(button("◀", "One statement back", () => go(cur - 1)), "ArrowLeft"),
+      stepsWith(button("▶", "Read the next statement", () => go(cur + 1), "pg-primary"), "ArrowRight"),
       button("step over", "Finish the box being built, and go back to where it was made", stepOver),
       button("⏭", "Build everything", () => go(steps.length - 1)),
       counter,
