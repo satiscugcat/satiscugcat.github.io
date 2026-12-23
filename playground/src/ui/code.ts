@@ -114,8 +114,17 @@ export class CodePanel {
     this.gutter.textContent = this.lineStarts.map((_, i) => (i === line ? "▶" : " ")).join("\n");
     if (scroll && offset !== null) {
       const seg = this.segs.find((s) => s.start >= offset);
-      seg?.el.scrollIntoView({ block: "nearest", inline: "nearest" });
+      if (seg) this.reveal(seg.el);
     }
+  }
+
+  /** Scrolls the panel just far enough to show `e`. Unlike scrollIntoView, it never moves the page. */
+  private reveal(e: Element): void {
+    const box = this.el.getBoundingClientRect();
+    const r = e.getBoundingClientRect();
+    const by = (from: number, to: number, size: number) => (from < 0 ? from : Math.max(0, Math.min(from, to - size)));
+    this.el.scrollTop += by(r.top - box.top, r.bottom - box.top, this.el.clientHeight);
+    this.el.scrollLeft += by(r.left - box.left, r.right - box.left, this.el.clientWidth);
   }
 
   lineOf(offset: number): number {
