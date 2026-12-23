@@ -408,9 +408,10 @@
      
      
 ** Practice Makes Perfect
-   The only way to learn a programming language is to write programs in it. Here is a series of (hopefully fun) exercises in the playground.
+   The only way to learn a programming language is to write programs in it [cite:@kernighan1988c]. Here is a series of (hopefully fun) exercises in the playground.
 *** SystemVerilog \rightarrow Circuit
 *** Circuit \rightarrow SystemVerilog
+*** Specification \rightarrow Circuit
 *** Specification \rightarrow SystemVerilog
 *** Final Challenge
     Go to [[https://nandgame.com/]][fn:nandgame]. For each challenge[fn:latches], first solve it in the website's editor itself, and then turn that
