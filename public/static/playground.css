@@ -207,6 +207,7 @@ label.pg-group-btns { color: #8a8a8a; }
   .pg-new { animation: pg-appear 0.35s ease-out; }
 }
 @keyframes pg-appear { from { opacity: 0; } to { opacity: 1; } }
+.pg-done .pg-line, .pg-done .pg-arrow, .pg-done .pg-box { stroke: #ffcb6b; }
 .pg-focus .pg-line, .pg-focus .pg-arrow, .pg-focus .pg-box { stroke: #ffcb6b; stroke-width: 1.8; }
 .pg-linked .pg-line, .pg-linked .pg-arrow, .pg-linked .pg-box, .pg-linked .pg-pin { stroke: #82aaff; stroke-width: 1.8; }
 .pg-linked .pg-name, .pg-linked .pg-op { fill: #82aaff; }

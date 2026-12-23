@@ -16,9 +16,9 @@ import { button, h, popover } from "./dom.ts";
 import { frame, group, topMenu } from "./frame.ts";
 import type { Frame, WindowOptions } from "./frame.ts";
 
-/** What a rule touched: its node, or its connection. */
-function ruleIds(r: Rule): Set<string> {
-  return new Set([r.k === "edge" ? r.edge.id : r.node.id]);
+/** The nodes and connections these rules used. */
+function used(rules: readonly Rule[]): Set<string> {
+  return new Set(rules.map((r) => (r.k === "edge" ? r.edge.id : r.node.id)));
 }
 
 export interface RunnerParts {
@@ -41,9 +41,8 @@ export function circuitRunner(f: Frame, flat: Flat, view: CircuitView, canvas: C
   const refresh = (last: Rule[] = []) => {
     const fresh = new Set(last.map(ruleTarget));
     view.setValues(run.pins, fresh);
-    const touched = new Set<string>();
-    for (const r of last) for (const id of ruleIds(r)) touched.add(id);
-    view.focus(touched);
+    // Everything a value has passed through this cycle; the registers and inputs have theirs from the start.
+    view.progress(new Set([...regs, ...ins].map((n) => n.id).concat([...used(run.applied)])), used(last));
     cycleLabel.textContent = `cycle ${cycle}`;
     const st = regs.map((r) => `${name(r.id).replace("'s register", "")} = ${show(state.get(r.id))}`);
     const inp = ins.map((w) => `${name(w.id)} = ${show(inputs.get(w.id))}`);

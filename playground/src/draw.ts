@@ -299,10 +299,12 @@ export class CircuitView {
     for (const r of this.drawing.routes) this.routeEls.get(r.id)!.classList.toggle("pg-linked", ids.has(r.id) || this.begins(r, ids));
   }
 
-  /** Marks the nodes and connections a rule just used. */
-  focus(ids: ReadonlySet<string>): void {
-    for (const [id, e] of this.nodeEls) e.classList.toggle("pg-focus", ids.has(id));
-    for (const r of this.drawing.routes) this.routeEls.get(r.id)!.classList.toggle("pg-focus", ids.has(r.id) || this.begins(r, ids));
+  /** Marks the nodes and connections that have passed on a value, and among them the ones that just did. */
+  progress(done: ReadonlySet<string>, now: ReadonlySet<string>): void {
+    for (const [cls, ids] of [["pg-done", done], ["pg-focus", now]] as const) {
+      for (const [id, e] of this.nodeEls) e.classList.toggle(cls, ids.has(id));
+      for (const r of this.drawing.routes) this.routeEls.get(r.id)!.classList.toggle(cls, ids.has(r.id) || this.begins(r, ids));
+    }
   }
 
   /** The id of the node or connection an event happened on, if any. */
