@@ -20,6 +20,38 @@
 
 (require 'ox-html)
 
+(defun site-citation-backlinks (html backend _info)
+  "Link each reference in the page HTML back to the places that cite it.
+The citations only link forwards.  A reference cited once ends in an arrow;
+one cited several times, in an arrow and a letter for each place."
+  (if (not (org-export-derived-backend-p backend 'html))
+      html
+    (let ((places (make-hash-table :test 'equal))) ; reference number -> how many citations so far
+      (with-temp-buffer
+        (insert html)
+        (goto-char (point-min))
+        (while (re-search-forward "<a href=\"#citeproc_bib_item_\\([0-9]+\\)\"" nil t)
+          (let* ((ref (match-string 1))
+                 (k (1+ (gethash ref places 0))))
+            (puthash ref k places)
+            (replace-match (format "<a id=\"cite-%s-%d\" href=\"#citeproc_bib_item_%s\"" ref k ref) t t)))
+        (goto-char (point-min))
+        (while (re-search-forward "<div class=\"csl-entry\"><a id=\"citeproc_bib_item_\\([0-9]+\\)\"" nil t)
+          (let* ((ref (match-string 1))
+                 (n (gethash ref places 0))
+                 (link (lambda (k text)
+                         (format "<a href=\"#cite-%s-%d\" aria-label=\"Back to citation %d\">%s</a>" ref k k text))))
+            (when (and (> n 0) (search-forward "</div>" nil t))
+              (goto-char (match-beginning 0))
+              (insert " <span class=\"cite-back\">"
+                      (if (= n 1)
+                          (funcall link 1 "↩")
+                        (concat "↩ " (mapconcat (lambda (k) (funcall link k (string (+ ?a k -1))))
+                                                (number-sequence 1 n) " ")))
+                      "</span>"))))
+        (buffer-string)))))
+(add-to-list 'org-export-filter-final-output-functions #'site-citation-backlinks)
+
 (defun site-quote-org-to-html (org)
   "One line of ORG markup (*bold*, /italic/, ~code~, links...) as inline HTML."
   (let ((html (org-export-string-as

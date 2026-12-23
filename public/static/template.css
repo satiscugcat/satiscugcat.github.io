@@ -733,10 +733,13 @@ td,
   margin-bottom: 1rem;
 }
 
-/* Footnote markers, in the text and at the footnotes.  An underline this high
-   would run into the word before it, so the colour marks them as links. */
+/* Footnote markers, in the text and at the footnotes, and the links from a
+   reference back to its citations.  An underline as high as a marker would run
+   into the word before it, so the colour marks them as links. */
 .footref,
-.footnum {
+.footnum,
+.cite-back,
+.cite-back a {
   color: #f2a407;
   font-family: "Adwaita", regular;
   text-decoration: none;
@@ -745,11 +748,17 @@ td,
 .footref:hover,
 .footref:focus,
 .footnum:hover,
-.footnum:focus {
+.footnum:focus,
+.cite-back a:hover,
+.cite-back a:focus {
   color: #f2ee07;
 }
 
 /* A raised number shouldn't push its line away from the one above. */
 sup {
   line-height: 0;
+}
+
+.cite-back {
+  white-space: nowrap;
 }
