@@ -26,4 +26,5 @@ code of the nearest SystemVerilog block above it.
 - `src/layout.ts`, `src/draw.ts`: laying out circuits built from code, and drawing.
 - `src/arrange.ts`, `src/route.ts`: circuits arranged by hand: placing opened
   boxes, and routing the connections around the parts.
+- `src/typing.ts`: what Tab, Enter and brackets do in a box for code.
 - `src/ui/`: the windows, the workbench and the circuit editor.

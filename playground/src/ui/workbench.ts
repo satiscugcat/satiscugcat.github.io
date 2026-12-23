@@ -3,7 +3,7 @@
 
 import { circuitWindow } from "./circuitWindow.ts";
 import { codeWindow } from "./codeWindow.ts";
-import { MAX_SOURCE } from "./compile.ts";
+import { codeBox } from "./codeBox.ts";
 import { constructWindow } from "./constructWindow.ts";
 import { button, h } from "./dom.ts";
 import { editorWindow } from "./editor.ts";
@@ -39,19 +39,19 @@ export function openWorkbench(mode: Mode, src: string, startTop?: string): void 
   const overlay = h("div", { class: "pg-workbench", role: "dialog", "aria-modal": "true", "aria-label": "Playground workbench" });
   const tabs = h("div", { class: "pg-tabs", role: "tablist" });
   const slot = h("div", { class: "pg-workbench-slot" });
-  const editorArea = h("textarea", { class: "pg-source", spellcheck: "false", "aria-label": "SystemVerilog code", maxlength: String(MAX_SOURCE) });
-  editorArea.value = code;
-  const apply = button("apply", "Use this code (Ctrl+Enter)", () => {
-    code = editorArea.value;
+  const useCode = () => {
+    code = box.area.value;
     show();
-  }, "pg-primary");
+  };
+  const box = codeBox("SystemVerilog code", code, useCode);
+  const apply = button("apply", "Use this code (Ctrl+Enter)", useCode, "pg-primary");
   const reset = button("reset", "Go back to the tutorial's code", () => {
-    editorArea.value = src;
+    box.set(src);
     code = src;
     top = undefined;
     show();
   });
-  const source = h("details", { class: "pg-source-box" }, h("summary", {}, "Edit the code"), editorArea, h("div", { class: "pg-source-buttons" }, apply, reset));
+  const source = h("details", { class: "pg-source-box" }, h("summary", {}, "Edit the code"), box.el, h("div", { class: "pg-source-buttons" }, apply, reset));
   const close = () => {
     overlay.remove();
     open = null;
@@ -65,13 +65,6 @@ export function openWorkbench(mode: Mode, src: string, startTop?: string): void 
       close();
     }
   };
-  editorArea.addEventListener("keydown", (ev) => {
-    if (ev.key === "Enter" && (ev.ctrlKey || ev.metaKey)) {
-      ev.preventDefault();
-      code = editorArea.value;
-      show();
-    }
-  });
   const show = () => {
     tabs.replaceChildren(
       ...(Object.keys(MODES) as Mode[]).map((m) => {

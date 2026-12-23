@@ -292,17 +292,39 @@ label.pg-group-btns { color: #8a8a8a; }
 .pg-workbench .pg-code { max-height: 50vh; }
 .pg-source-box { margin: 0 0 1.4rem; }
 .pg-source-box summary { cursor: pointer; color: #bdbdbd; margin-bottom: 0.4rem; }
+.pg-source-wrap { position: relative; background: #000; }
+/* The same box as the text area's, so that the coloured copy of the code is
+   exactly where the text area's own, transparent, text is. */
+.pg-source-colours {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  border: 1px solid transparent;
+  padding: 0.5rem;
+  background: none;
+  overflow: hidden;
+  pointer-events: none;
+}
+.pg-source-colours, .pg-source { font: inherit; line-height: 1.5; font-variant-ligatures: none; white-space: pre; tab-size: 3; letter-spacing: normal; }
+.pg-source-colours code { display: block; overflow: visible; font: inherit; color: #c3e88d; }
 .pg-source {
+  position: relative;
   display: block;
   box-sizing: border-box;
   width: 100%;
   min-height: 14rem;
-  background: #000;
-  color: #fff;
+  margin: 0;
+  background: transparent;
+  color: transparent;
+  caret-color: #fff;
   border: 1px solid #bdbdbd;
+  border-radius: 0;
   padding: 0.5rem;
-  font: inherit;
-  tab-size: 3;
+}
+.pg-source::selection { background: rgba(130, 170, 255, 0.4); color: transparent; }
+@media (forced-colors: active) {
+  .pg-source { color: CanvasText; }
+  .pg-source-colours { display: none; }
 }
 .pg-source-buttons { display: flex; gap: 0.4rem; margin-top: 0.4rem; }
 

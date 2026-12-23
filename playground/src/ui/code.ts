@@ -14,7 +14,8 @@ interface Seg {
   el: HTMLSpanElement;
 }
 
-function classify(src: string): { start: number; end: number; cls: string }[] {
+/** The parts of the code that have a colour, in order. */
+export function classify(src: string): { start: number; end: number; cls: string }[] {
   const out: { start: number; end: number; cls: string }[] = [];
   const re = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|(\d*'[bdhBDH][0-9a-fA-F_]+|\b\d+\b)|([A-Za-z_][A-Za-z0-9_$]*)/g;
   let m: RegExpExecArray | null;
