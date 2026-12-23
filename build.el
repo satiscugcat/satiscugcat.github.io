@@ -52,6 +52,38 @@ one cited several times, in an arrow and a letter for each place."
         (buffer-string)))))
 (add-to-list 'org-export-filter-final-output-functions #'site-citation-backlinks)
 
+(defun site-heading-slug (headline)
+  "HEADLINE's text as the end of a link: \"Execution of Circuits\" as execution-of-circuits."
+  (let ((text (downcase (org-element-property :raw-value headline))))
+    (dolist (r '(("\\\\rightarrow\\b" . "to") ("['’]" . "") ("[^[:alnum:]]+" . "-") ("\\`-\\|-\\'" . "")))
+      (setq text (replace-regexp-in-string (car r) (cdr r) text)))
+    text))
+
+(defun site-name-headings (tree _backend _info)
+  "Give each heading without a CUSTOM_ID one made from its text.
+Org's own are random, and new in every build, so links to a section would break."
+  (let ((used (list "" "preamble" "content" "postamble" "footnotes" "site-quote"))) ; the page's own
+    (org-element-map tree 'headline
+      (lambda (h) (when-let* ((id (org-element-property :CUSTOM_ID h))) (push id used))))
+    (org-element-map tree 'headline
+      (lambda (h)
+        (unless (org-element-property :CUSTOM_ID h)
+          (let* ((slug (site-heading-slug h))
+                 (parent (org-element-lineage h '(headline)))
+                 (id slug)
+                 (n 1))
+            ;; A second heading with the same text is named after its parent too.
+            (when (and (member id used) parent)
+              (setq slug (concat (site-heading-slug parent) "-" slug)
+                    id slug))
+            (while (member id used)
+              (setq n (1+ n)
+                    id (format "%s-%d" (if (string-empty-p slug) "section" slug) n)))
+            (push id used)
+            (org-element-put-property h :CUSTOM_ID id))))))
+  tree)
+(add-to-list 'org-export-filter-parse-tree-functions #'site-name-headings)
+
 (defun site-quote-org-to-html (org)
   "One line of ORG markup (*bold*, /italic/, ~code~, links...) as inline HTML."
   (let ((html (org-export-string-as
