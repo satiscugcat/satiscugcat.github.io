@@ -357,8 +357,8 @@
 	extremely silly (i.e. you declared a wire without connecting anything to the input), or extremely complicated
 	(i.e. you have a combinational cycle[fn:cycle] in your circuit!)
 
-    Notice that it doesn't matter in which order you make these updates, you will always end up with the same values. That's
-    what makes our circuits /deterministic/.
+    (Notice that it doesn't matter in which order you make these updates, you will always end up with the same values. That's
+    what makes our circuits /deterministic/.)
 
     These steps may look complicated, but they should be intuitive! Play around with it below to get a feel for it.
 
