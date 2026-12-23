@@ -167,7 +167,7 @@
       the output wires of the expression on the right hand side of the assignment, and directly connect them to the input
       pins of the wires on the left hand side.
     + Non-blocking assignments inside src_verilog{always_ff} blocks - These function like continuous assignments, except you put
-      a /register/[fn:register] in between, i.e. you connect the output of the expression on the right hand side to the input of the register,
+      a /register/ in between, i.e. you connect the output of the expression on the right hand side to the input of the register,
       and then connect the output of the register to the input of the left hand side. The src_verilog{@(posedge clk)} tells
       SystemVerilog that all the registers change if and only if the src_verilog{clk} wire goes from low to high. For a design
       with an asynchronous reset, for example, you would write src_verilog{@(posedge clk or negedge rst)}. You could even have
@@ -426,8 +426,6 @@
 ** Footnotes
 
 [fn:verilog] SystemVerilog is an extension of an older language called Verilog, from the 1980s [cite:@flake2020verilog]. You will often see the two names used interchangeably.
-
-[fn:register] If you don't know what registers are: a register holds a value, and takes on a new one at each positive edge of the clock.
 
 [fn:concurrent] The SystemVerilog standard does define the language in terms of concurrent processes reacting to events. For the subset we are using, we can get away with something much simpler. If you are curious about the full story, see [cite/t:@loow2025simulation].
 
