@@ -145,7 +145,7 @@ test("construction makes one step per statement", () => {
     "counter: assign wrap",
     "counter: assign counter_n",
     "counter: counter_q <= ...",
-    "counter: assign counter",
+    "counter: assign count",
     "top: module top",
     "top: declare digit",
     "top: C1",

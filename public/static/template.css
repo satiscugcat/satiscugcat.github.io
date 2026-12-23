@@ -715,3 +715,20 @@ a:focus.register-button {
   flex-wrap: wrap;
   justify-content: center;
 }
+
+/* The entries of a page's References section (citeproc's HTML). */
+.csl-entry {
+  font-family: "Adwaita", regular;
+  margin-bottom: 1rem;
+}
+
+th,
+td,
+.footnum {
+  font-family: "Adwaita", regular;
+}
+
+#footnotes table {
+  margin-top: 0.5rem;
+  margin-bottom: 1rem;
+}

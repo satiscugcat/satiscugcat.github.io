@@ -5,12 +5,17 @@
 
 ;; Initialize the package system
 (package-initialize)
-(unless package-archive-contents
-  (package-refresh-contents))
 
 ;; Install dependencies
-(package-install 'htmlize)
+(let ((packages '(htmlize citeproc)))
+  ;; A saved package list may name versions MELPA no longer has.
+  (unless (seq-every-p #'package-installed-p packages)
+    (package-refresh-contents))
+  (mapc #'package-install packages))
 (require 'ox-publish)
+;; Citations ([cite:@key]) in Chicago author-date style, the one Org comes with.
+(require 'oc-csl)
+(setq org-cite-export-processors '((t csl)))
 ;;; Code:
 
 (require 'ox-html)
@@ -119,6 +124,13 @@ nav.js calls its `siteQuote' again to pick a new one after each page change."
 "))
 
 (setq org-html-validation-link nil
+      ;; Org's own footnotes section, without the colon it puts after "Footnotes".
+      org-html-footnotes-section "<div id=\"footnotes\">
+<h2 class=\"footnotes\">%s</h2>
+<div id=\"text-footnotes\">
+%s
+</div>
+</div>"
       org-html-preamble t
       org-html-head "
       <meta name=\"color-scheme\" content=\"dark\">

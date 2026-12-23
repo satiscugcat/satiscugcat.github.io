@@ -3,7 +3,7 @@
 /** The tutorial's running example (org-content/edu/verilog.org, Abstraction). */
 export const COUNTER = `module counter(input  logic       clk,
                input  logic [3:0] limit,
-               output logic [3:0] counter);
+               output logic [3:0] count);
    logic wrap;
    logic [3:0] last, counter_q, counter_n;
    assign last = limit;
@@ -12,19 +12,19 @@ export const COUNTER = `module counter(input  logic       clk,
    always_ff @(posedge clk) begin
       counter_q <= counter_n;
    end
-   assign counter = counter_q;
+   assign count = counter_q;
 endmodule
 
 module top(input logic clock); // the top level module can have any name
    logic [3:0] digit;
-   counter C1(.clk(clock), .limit(4'd9), .counter(digit)); // C1 is the name of the specific instantiation
+   counter C1(.clk(clock), .limit(4'd9), .count(digit)); // C1 is the name of the specific instantiation
 endmodule
 `;
 
 /** A parent that feeds a submodule's output back into its input (no combinational cycle). */
 export const FEEDBACK = COUNTER.replace(
-  "counter C1(.clk(clock), .limit(4'd9), .counter(digit));",
-  "counter C1(.clk(clock), .limit(digit == 4'd0 ? 4'd9 : 4'd5), .counter(digit));",
+  "counter C1(.clk(clock), .limit(4'd9), .count(digit));",
+  "counter C1(.clk(clock), .limit(digit == 4'd0 ? 4'd9 : 4'd5), .count(digit));",
 );
 
 export const COMB_CYCLE = `module top(input logic [3:0] a, output logic [3:0] y);

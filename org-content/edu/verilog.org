@@ -1,32 +1,37 @@
 #+title: Let's Write SystemVerilog Programs!
 #+PROPERTY: header-args:verilog :exports code
+#+PROPERTY: header-args:rust :exports code
 #+OPTIONS: ^:{}
+#+bibliography: verilog.bib
 #+HTML_HEAD_EXTRA: <link rel="stylesheet" href="/static/playground.css" />
 #+HTML_HEAD_EXTRA: <script src="/static/playground.js" defer></script>
 * Let's Write SystemVerilog Programs!
-** What is SystemVerilog? Why are We Learning It?
-   SystemVerilog is a hardware descriptor language (HDL) developed in the 2000s. In the same way that programming languages (generally speaking) are tools enabling one to write specifications for the generation of /interpreted (machine) code/, hardware description languages are tools enabling one to write specifications for the generation of /circuits/. There are many HDLs, but SystemVerilog is /ubiquitous/. It really is hard to overstate just how widely it is used in every relevant industry in existence. In this tutorial, we will attempt to take part in long-standing tradition, by -
+** What is SystemVerilog? Why Are We Learning It?
+   SystemVerilog is a hardware description language (HDL) developed in the 2000s[fn:verilog]. In the same way that programming languages (generally speaking) are tools enabling one to write specifications for the generation of /interpreted (machine) code/, hardware description languages are tools enabling one to write specifications for the generation of /circuits/. There are many HDLs, but SystemVerilog is /ubiquitous/ [cite:@flake2020verilog]. It really is hard to overstate just how widely it is used in every relevant industry in existence. In this tutorial, we will attempt to take part in this long-standing tradition, by -
    + writing /deterministic, synchronous, and synthesisable/ hardware using SystemVerilog.
    + developing a broad framework that lets us /reason/ about the above.
-   + hopefully, developing transferrable skills that may let us reason about hardware design in any other language we happen to use.
+   + hopefully, developing transferable skills that may let us reason about hardware design in any other language we happen to use.
 
-   It is important to keep in mind just /what exactly/ our aim is. SystemVerilog is an extremely rich language that enables the construction of a boatload of different kinds of hardware. But as long as we want to just write hardware that is deterministic, synchronous, and synthesisable, we can restrict ourselves to a specific subset of the entirety of SystemVerilog, which will make both learning and reasoning much easier.
+   It is important to keep in mind just /what exactly/ our aim is. SystemVerilog is an extremely rich language [cite:@ieee2024systemverilog] that enables the construction and testing of a boatload of different kinds of hardware. But as long as we only want to write hardware that is deterministic, synchronous, and synthesisable, we can restrict ourselves to a specific subset of the entirety of SystemVerilog, which will make both learning and reasoning much easier.
    
 ** Introducing SystemVerilog Syntax
-   Generally, useful programming languages can be categorised by how they define 3 important mechanisms:
+   Generally, useful programming languages can be categorised by how they define 3 important mechanisms [cite:@abelson1996sicp]:
    1. the basic objects within the programming language.
    2. the means of combining/composing the basic objects.
    3. the means of defining and using abstractions.
+
+   We will go through each of these with a small counter circuit as our running example.
 
 *** Basic Objects
     In a language like C, basic objects might look like differently sized and differently signed integers, and pointers.
     In a language like Python, basic objects might look like arbitrary size numbers, strings, etc.
 
-    In SystemVerilog, the most basic objects are bits and bit-vectors. For example, the value src_verilog{4'b1000} is
+    In SystemVerilog, the most basic objects are bits and bit-vectors. For example, the value src_verilog{4'b1000}[fn:literals] is
     a 4-wide bit-vector with the highest bit one.
     In your designs, you will often want to use /variables/. Just like C, SystemVerilog
-    will ask you to explicitly declare these variables. We use src_verilog{logic} to declare a variable fitting one bit, and we use src_verilog{logic [n-1:0]}
-    to declare a variable fitting multiple bits.
+    will ask you to explicitly declare these variables. Unlike C, though, each variable is assigned in only one place, a bit
+    like an immutable src_rust{let} in Rust. We use src_verilog{logic} to declare a variable fitting one bit[fn:fourstate], and we use src_verilog{logic [n-1:0]}
+    to declare a variable fitting src_verilog{n} bits.
 
     #+begin_src verilog
       logic wrap;
@@ -36,28 +41,29 @@
 *** Composition
 
     There are three ways of composing these basic objects:
-    1. In expressions, using pre-defined operators.
+    1. In expressions, using pre-defined operators[fn:operators].
     2. Via continuous assignments.
-    3. Via non-blocking assignments in always-ff blocks.
+    3. Via non-blocking assignments in src_verilog{always_ff} blocks[fn:blocking].
+
+    (We will go through their functionality in subsequent sections, don't worry!)
 
     #+begin_src verilog
       assign wrap = counter_q == last; // continuous assignment
       assign counter_n = wrap ? 4'd0 : counter_q + 4'd1;
       always_ff @(posedge clk) begin
-         counter_q <= counter_n; // non-blocking assignment. blocking assignments exist, but we are
-                                 // not considering them inside our subset.
+         counter_q <= counter_n; // non-blocking assignment
       end
     #+end_src
 *** Abstraction
 
     The central abstraction is a module. In fact, a SystemVerilog program can be considered
-    to be a collection of modules, with a single designated top level module (like the main function
+    to be a collection of modules, with a single designated top-level module (like the main function
     in C).
 
     #+begin_src verilog
       module counter(input  logic       clk,
                      input  logic [3:0] limit,
-                     output logic [3:0] counter);
+                     output logic [3:0] count);
          logic wrap;
          logic [3:0] last, counter_q, counter_n;
          assign last = limit;
@@ -66,24 +72,22 @@
          always_ff @(posedge clk) begin
             counter_q <= counter_n;
          end
-         assign counter = counter_q;
+         assign count = counter_q;
       endmodule
 
-      module top(input logic clock); // the top level module can have any name
+      module top(input logic clock); // the top-level module can have any name
          logic [3:0] digit;
-         counter C1(.clk(clock), .limit(4'd9), .counter(digit)); // C1 is the name of the specific instantiation
+         counter C1(.clk(clock), .limit(4'd9), .count(digit)); // C1 is the name of the specific instantiation
       endmodule
 
     #+end_src
    
 ** Reasoning About SystemVerilog Programs
-   One sentiment that I have heard (and is one I previously used to hold), is that SystemVerilog is a language where
-   everything executes at once (as opposed to a language like C, where execution is step-by-step). In this
-   section I would like to dispel this notion. Both languages can be reasoned about sequentially, the difference
-   is in /what they emit/. A C program emits machine-interpretable code, where (generally) each line of code in C corresponds to
-   some machine-interpretable code, that comes right after the machine-interpretable code generated by the previous
-   statement. Because this machine generated code executes step-by-step and very directly corresponds to the C code,
-   we get to reason about C sequentially.
+   One sentiment that I have heard (and one I previously held) is that SystemVerilog is a language where
+   everything executes at once (as opposed to a language like C, where execution is step-by-step).[fn:concurrent] I think
+   the sentiment is more hurtful than it is helpful. C was designed as a language that can be /compiled/ in one pass[fn:passes]
+   [cite:@ritchie1993development]. This compilation produces machine code, which is interpreted sequentially. For example,
+   here is a function in C, and the RISC-V code generated for it:
 
    #+begin_src C
      void swap(int *a, int *b){
@@ -104,9 +108,9 @@
              ret
    #+end_src
 
-   SystemVerilog however, does not emit /machine code/, it constructs a /circuit/. While the /circuit/ is constructed
-   sequentially, one element at a time, there is no reasonable notion of sequential execution /within the circuit
-   itself/ (you probably imagine a circuit as something 2-dimensional!).
+   SystemVerilog's compilation produces a /circuit/. This circuit can also be /built/ in one pass, but it /cannot/ be
+   sequentially executed. (You probably imagine a circuit as something 2-dimensional!) So we can still read SystemVerilog
+   code step-by-step, it's just that the steps /build/ something, instead of /running/ something.
 
    Thus, to understand the execution of SystemVerilog programs, we first need to reexamine the 3 components we
    discussed earlier, and how they relate to sequential construction of a circuit. Then, we will reason about
@@ -117,9 +121,9 @@
 *** Basic Objects
     Earlier, I had said that the basic objects in a SystemVerilog program are bits and bit-vectors. In a circuit,
     these correspond to /wires/ and /buses/ (which are a collection of wires). Each wire has an input pin and an output
-    pin. A value such as src_verilog{4'b1000} can be thought of as bus of 4 wires, where the input pin of the wire
+    pin[fn:direction]. A value such as src_verilog{4'b1000} can be thought of as a bus of 4 wires, where the input pin of the wire
     corresponding to the most significant bit is connected to a high voltage source, and the input pins of the other
-    wires are connected to the low voltage source. Similarly, when you declare a wire, you instantiate wires whose
+    wires are connected to a low voltage source. Similarly, when you declare a variable, you instantiate wires whose
     input and output pins aren't connected to anything.
 
     #+begin_src latex :file diagrams/wires.svg :mkdirp yes :results file graphics :exports results
@@ -156,14 +160,22 @@
 
 *** Composition
     We shall now expand this notion to our methods of composition.
-    + Operations - Operations like addition, subtraction, multiplication, and more can be thought of little boxes
-      that take some amount of input wires, and have output wires corresponding to the number of input wires.
-    + Continuous assignments - Continuous assignments are one of the most basic methods of composition, you take
+    + Operations - Operations like addition, subtraction, multiplication, and more can be thought of as little boxes
+      that take some amount of input wires, and have some amount of output wires, depending on both the operator
+      and the input wires.
+    + Continuous assignments - Continuous assignments are one of the most basic methods of composition: you take
       the output wires of the expression on the right hand side of the assignment, and directly connect them to the input
-      wires of the left hand side of the assignment.
-    + Non-blocking assignments inside always-ff blocks - These function like continuous assignments, except you put
-      a /register/ in between. IE. you connect the output of the right hand side of the expression to the input of the register,
-      and then connect the output of the register to the input of the left hand side.
+      pins of the wires on the left hand side.
+    + Non-blocking assignments inside src_verilog{always_ff} blocks - These function like continuous assignments, except you put
+      a /register/[fn:register] in between, i.e. you connect the output of the expression on the right hand side to the input of the register,
+      and then connect the output of the register to the input of the left hand side. The src_verilog{@(posedge clk)} tells
+      SystemVerilog that all the registers change if and only if the src_verilog{clk} wire goes from low to high. For a design
+      with an asynchronous reset, for example, you would write src_verilog{@(posedge clk or negedge rst)}. You could even have
+      multiple clocks! But we are only concerned with synchronous designs, so we stick to one singular clock.
+
+    Notice that each of these just adds some boxes and connections. So you could shuffle these statements around, and still
+    end up with the same circuit! And since everything in our subset turns into wires, boxes, and registers, everything in it
+    is /synthesisable/ [cite:see @sutherland2013synthesizing].
 
     #+begin_src latex :file diagrams/composition.svg :mkdirp yes :results file graphics :exports results
       \begin{circuitikz}
@@ -206,8 +218,12 @@
 *** Abstraction
     Now we get to abstraction. When we specify a module, we specify the construction of a circuit. And then when
     we instantiate that module, we actually instantiate a subcircuit. This is part of why each instantiation has its
-    own name separate from the module name, because while the module is the name of the design, the instance name is
-    the name of the subcircuit. Every instance itself can be thought of as a black box used by the parent circuit.
+    own name: the module name is the name of the /design/, while the instance name is the name of the /subcircuit/. Every instance itself can be thought of as a box used by the parent circuit. So
+    when SystemVerilog synthesises a module instantiation, it looks up the recipe for circuit construction specified
+    by the module definition, and then connects wires to the inputs and outputs according to the /port specifications/.
+    For example, src_verilog{.limit(4'd9)} connects the wires of src_verilog{4'd9} to the input src_verilog{limit}.
+
+    In the figures below, a line with a slash and a 4 on it is a bus of 4 wires.
 
     #+begin_src latex :file diagrams/abstraction-module.svg :mkdirp yes :results file graphics :exports results
       \tikzset{
@@ -239,7 +255,7 @@
           % ports
           \node[circ] at (0,-3.7) {};  \node[sig, left] at (0,-3.7) {limit};
           \node[circ] at (0,-4.8) {};  \node[sig, left] at (0,-4.8) {clk};
-          \node[circ] at (16.6,-0.8) {}; \node[sig, right] at (16.6,-0.8) {counter};
+          \node[circ] at (16.6,-0.8) {}; \node[sig, right] at (16.6,-0.8) {count};
           % constants
           \draw[bus=0.25] (3,-0.5) node[sig, left]{4\textquotesingle d1} -- (4,-0.5);
           \draw[bus=0.25] (7,-1.4) node[sig, left]{4\textquotesingle d0} -- (8,-1.4);
@@ -289,18 +305,20 @@
           \node[anchor=south] at (8,-0.4) {\sv{counter C1}};
           \node[port, right] at (6.5,-0.9) {limit};
           \node[port, right] at (6.5,-2.6) {clk};
-          \node[port, left] at (9.5,-1.7) {counter};
+          \node[port, left] at (9.5,-1.7) {count};
           \node[circ] at (3,-2.6) {}; \node[sig, left] at (3,-2.6) {clock};
           \draw[wire] (3,-2.6) -- (6.5,-2.6);
           \draw[bus=0.25] (5,-0.9) node[sig, left]{4\textquotesingle d9} -- (6.5,-0.9);
           \draw[bus] (9.5,-1.7) to[short, -o] (11.5,-1.7);
           \node[sig, below=2pt] at (10.6,-1.7) {digit};
-          \node[caption, anchor=north] at (8,-4.1) {\sv{counter C1(.clk(clock), .limit(4\textquotesingle d9), .counter(digit));}};
+          \node[caption, anchor=north] at (8,-4.1) {\sv{counter C1(.clk(clock), .limit(4\textquotesingle d9), .count(digit));}};
         \end{scope}
         % Just wider than the counter circuit and its labels: both abstraction figures are this wide, so they are drawn at the same scale.
         \path (-41.18pt,0) -- (16.6cm+55.29pt,0);
       \end{circuitikz}
     #+end_src
+
+    Here's a demonstration of how the counter circuit would be built.
 
     #+begin_export html
     <div class="pg-embed" data-mode="construct"></div>
@@ -311,8 +329,8 @@
 
     Since we are studying only synchronous designs (which update only at the positive edge of a clock),
     our circuit's behaviour is composed of multiple clock cycles. We will assume that the inputs to our
-    circuit (if any) only change according to the clock cycle. Given this assumption, we can reduce
-    the problem of multi-cycle execution, to the composition of many single-cycle executions. How? Well,
+    circuit (if any) stay the same throughout a clock cycle. Given this assumption, we can reduce
+    the problem of multi-cycle execution to the composition of many single-cycle executions. How? Well,
     we shall assume that at the start of the arbitrary cycle we are analysing, we have /some/ initial state.
     This initial state is captured by the values held by the registers in the system. We will also assume some
     inputs to the system (if there are any).
@@ -321,9 +339,10 @@
     + for the cycle, what do the outputs look like?
     + what would the initial state for the next cycle look like? (This is what allows composition.)
 
-    We can do this by /propagating/ information through the system. The algorithm looks like the following:
-    + First, we mark almost all pins as $\bot$, to signify values we haven't determined yet. We only exclude
-      the output pins of the registers, and the output pins of input wires, which we fill with the appropriate values.
+    We can do this by /propagating/[fn:delay] information through the system [cite:see @malik1994cyclic; @mendler2012constructive]. The algorithm looks like the following:
+    + First, we mark almost all pins as $\bot$[fn:bottom], to signify values we haven't determined yet. We only exclude
+      the output pins of the registers, and the pins of input wires and of wires with values (like src_verilog{4'd1}),
+      which we fill with the appropriate values.
       We also make every black box corresponding to submodules transparent, i.e. we replace the box with the subcircuit.
     + Then,
       - for every wire with $\bot$ on its output pin and some value on its input pin, we replace $\bot$ with that value.
@@ -331,53 +350,61 @@
 	replace the $\bot$ on its output pins with the appropriate resulting values of this operation.
     + We repeat the previous step until we cannot commit any further updates. Some scenarios are possible:
       - You successfully filled out every pin! Yay! The input pins of the registers will have the values the registers
-	will take next cycle, and the outputs are given by the values on the output pin.
+	will take next cycle, and the outputs are given by the values on their output pins.
       - There are pins that still have $\bot$. This indicates a problem in your circuit! The problem is either
 	extremely silly (i.e. you declared a wire without connecting anything to the input), or extremely complicated
-	(i.e. you have a combinational cycle in your circuit!)
+	(i.e. you have a combinational cycle[fn:cycle] in your circuit!)
 
-    These steps may look complicated, but it should be intuitive! Play around with it below to get a feel for it.
+    Notice that it doesn't matter in which order you make these updates, you will always end up with the same values. That's
+    what makes our circuits /deterministic/.
+
+    These steps may look complicated, but they should be intuitive! Play around with it below to get a feel for it.
 
     #+begin_export html
     <div class="pg-embed" data-mode="circuit"></div>
     #+end_export
     
 *** Execution of SystemVerilog
-    Now that we have a model for execution for SystemVerilog, we can transfer this to model execution by looking at
-    just SystemVerilog code itself. There are two problems we need to deal with:
+    Now that we have a model of execution for circuits, we can use it to model execution by looking at
+    just the SystemVerilog code itself. There are two problems we need to deal with:
     + earlier, we modelled execution by propagating information through a graph. How do we represent the propagation
       of this information in linear code?
     + in a circuit view, it seemed simple enough to replace submodule boxes with the underlying circuit. But the
-      complement of that here is inlining all the SystemVerilog code! Are we seriously gonna do that!?!?
+      counterpart of that here is inlining all the SystemVerilog code! Are we seriously gonna do that!?!?
 
-   The answer to the second question is, no! We will opt for a more /modular/ execution scheme. If you've ever used
-   a C debugger, you might see the little debug arrow jump to a function body whenever a function call happens. We
+   The answer to the second question is: no! We will opt for a more /modular/ execution scheme. If you've ever used
+   a C debugger, you might have seen the little debug arrow jump to a function body whenever a function call happens. We
    will do something like that. But the first question remains, how do we model propagation in linear code?
 
-   Well, lets work from the ground up. In the circuit case, each cycle we had inputs and registers. For SystemVerilog,
+   Well, let's work from the ground up. In the circuit case, each cycle we had inputs and registers. For SystemVerilog,
    the inputs are obviously the declared inputs. For registers, we will choose to designate the left hand side of our
-   non-blocking assignments to be the registers. Given this, our algorithm looks like follows.
-   + First, we initialise a dictionary/table. We write down the names of the input wires, and the names of all the submodule
-     registers (indexed by instances). We write down their values beside these names. We will also maintain an "instance environment",
-     (which will be empty, if we are at the top).
-   + Then, we go through the body of the program, statement by statement.
+   non-blocking assignments to be the registers. Given this, our algorithm looks as follows.
+   1. First, we initialise a dictionary/table. We write down the names of the input wires, and the names of all the
+     registers (indexed by instances). We write down their values beside these names. We will also maintain an "instance environment"
+     (which will be empty if we are at the top). For example, the register of our counter would be written down as src_verilog{C1.counter_q}.
+   2. Then, we go through the body of the program, statement by statement.
      - If we are at a continuous assignment, we see if we have the necessary information to evaluate the right hand side
        of the assignment. If not, we move ahead. If we do, we evaluate it, and add the value to our table indexed by the current environment.
      - If we are at a non-blocking assignment, we see if we have the necessary information to evaluate the right hand side
        of the assignment. If not, we move ahead. If we do, we evaluate it, and note down the update to the register, indexing according
        to the current environment.
-     - If we are at a module instantiation, we go back to the first step. We update the instance environment to include the instance
-       name as a suffix. For every input we are able to evaluate, we write down its value, otherwise we don't.
-   + Once we reach the end of the body, we will have gone through an "iteration". We keep going through these iterations
-     by repeating step 2 until we reach a /fixed point/. A fixed point is when doing another iteration does not give us any more information.
+     - If we are at a module instantiation, we go through the body of that module. We update the instance environment to include
+       the instance name as a suffix. For every input we are able to evaluate, we write down its value, otherwise we don't. When we
+       reach the end of that body, we do the same for the outputs, and return to where we were.
+   3. Once we reach the end of the body, we will have gone through an "iteration". We keep going through these iterations
+     by repeating step 2 until we reach a /fixed point/[fn:fixpoint]. A fixed point is when doing another iteration does not give us any more information.
+     Remember how we could shuffle the statements around? That only changes how many iterations we need, not the values we end up with.
      The possible scenarios here directly correspond to the possible scenarios in the circuit case. Note that when I say "have the necessary information to evaluate",
-     I meant it in the way we did with $\bot$ ie. if an expression has even a single unknown value, then we cannot evaluate it.
+     I meant it in the way we did with $\bot$, i.e. if an expression has even a single unknown value, then we cannot evaluate it.
 
-     Try it out on the playground below!
+   Once the fixed point has been reached, the register updates we noted down can then be used as the initial state for the /next/ cycle.
+   Thus, we can reuse our system to simulate multi-cycle behaviour.
 
-     #+begin_export html
-     <div class="pg-embed" data-mode="code"></div>
-     #+end_export
+   Try it out on the playground below!
+
+   #+begin_export html
+   <div class="pg-embed" data-mode="code"></div>
+   #+end_export
      
      
 ** Practice Makes Perfect
@@ -386,10 +413,72 @@
 *** Circuit \rightarrow SystemVerilog
 *** Specification \rightarrow SystemVerilog
 *** Final Challenge
-    Go to https://nandgame.com/. For each challenge, first solve it in the websites editor itself, and then turn that
-    into a functioning SystemVerilog module. Bonus points if you do not end up needing to do any of this work! See where you find trouble,
+    Go to [[https://nandgame.com/]][fn:nandgame]. For each challenge[fn:latches], first solve it in the website's editor itself, and then turn that
+    into a functioning SystemVerilog module. Bonus points if you can just solve them in SystemVerilog code without making the circuit first! See where you find trouble,
     and where this tutorial is insufficient! See where you can take advantage of SystemVerilog to streamline the process!
 ** Conclusion
-   I hope youe enjoyed this introduction to SystemVerilog! There are a lot of SystemVerilog concepts you will get introduced to
+   I hope you enjoyed this introduction to SystemVerilog! There are a lot of SystemVerilog concepts you will get introduced to
    as you go beyond this tutorial, but I promise that it will be /incredibly helpful/ to your journey to keep this split between
    synthesis and execution in mind.
+** References
+   #+print_bibliography:
+
+** Footnotes
+
+[fn:verilog] SystemVerilog is an extension of an older language called Verilog, from the 1980s [cite:@flake2020verilog]. You will often see the two names used interchangeably.
+
+[fn:register] If you don't know what registers are: a register holds a value, and takes on a new one at each positive edge of the clock.
+
+[fn:concurrent] The SystemVerilog standard does define the language in terms of concurrent processes reacting to events. For the subset we are using, we can get away with something much simpler. If you are curious about the full story, see [cite/t:@loow2025simulation].
+
+[fn:literals] We write a literal as its width in bits, then a src_verilog{'}, then a letter for the base, and then its digits. These are all the same value:
+
+| Literal     | Base        |
+|-------------+-------------|
+| ~4'b1010~   | binary      |
+| ~4'd10~     | decimal     |
+| ~4'ha~      | hexadecimal |
+
+[fn:fourstate] Strictly speaking, a src_verilog{logic} bit can also be src_verilog{x} (unknown) or src_verilog{z} (not driven by anything) [cite:@ieee2024systemverilog]. We will not need either.
+
+[fn:operators] These are the operators we will be using, from the ones that bind the tightest to the ones that bind the loosest [cite:@ieee2024systemverilog]. Operators on the same row are grouped from left to right, except for src_verilog{?:}, which is grouped from right to left. When in doubt, use parentheses!
+
+| Operators                          | Meaning                  |
+|------------------------------------+--------------------------|
+| =!= =~=                            | logical not, bitwise not |
+| ~*~                                | multiplication           |
+| ~+~ ~-~                            | addition, subtraction    |
+| ~<<~ ~>>~                          | left shift, right shift  |
+| ~<~ ~<=~ ~>~ ~>=~                  | comparison               |
+| ~==~ ~!=~                          | equality, inequality     |
+| ~&~                                | bitwise and              |
+| ~^~                                | bitwise xor              |
+| @@html:<code>&vert;</code>@@       | bitwise or               |
+| ~&&~                               | logical and              |
+| @@html:<code>&vert;&vert;</code>@@ | logical or               |
+| ~?:~                               | conditional              |
+
+[fn:blocking] Blocking assignments (src_verilog{=}) do exist, but they're problematic in various manners, and thus we are excluding them from our subset. See:
+- /The Semantic Challenge of Verilog HDL/ [cite:@gordon1995semantic]
+- /Nonblocking Assignments in Verilog Synthesis, Coding Styles That Kill!/ [cite:@cummings2000nonblocking]
+- /SystemVerilog Event Regions, Race Avoidance & Guidelines/ [cite:@cummings2006event]
+- /Blocking and Non-blocking Assignments in Explicit and Implicit Style Verilog Synthesis/ [cite:@arnoldblocking]
+- /A Small, but Important, Concurrency Problem in Verilog's Semantics?/ [cite:@loow2022small]
+- /The Essence of Verilog/ [cite:@chen2023essence]
+- /The Simulation Semantics of Synthesisable Verilog/ [cite:@loow2025simulation]
+
+[fn:passes] In fact, optimisations tend to require multiple passes!
+
+[fn:direction] Real wires don't have a direction, but since each of our wires gets its value from only one place, we can pretend that they do.
+
+[fn:delay] In a real circuit this takes time, and the clock has to be slow enough for it to finish. This is what limits how fast a chip can run.
+
+[fn:bottom] Pronounced "bottom".
+
+[fn:cycle] A combinational cycle is a loop in the circuit that does not go through any register. Some circuits with combinational cycles do have a well-defined behaviour, but we will stay away from them [cite:see @malik1994cyclic].
+
+[fn:fixpoint] This section is inspired by the fixed point semantics of [cite/t:@choi2025revamping]. [cite/t:@edwards2003semantics] use a similar idea to execute block diagrams.
+
+[fn:nandgame] NandGame is itself inspired by the /From Nand to Tetris/ course [cite:@nisan2021elements], which is worth a look if you enjoy this.
+
+[fn:latches] Except for the latches and the flip-flop. You can write their circuits down in our subset, but they contain combinational cycles, so our model of execution cannot describe their behaviour.
