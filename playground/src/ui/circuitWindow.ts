@@ -21,6 +21,14 @@ function used(rules: readonly Rule[]): Set<string> {
   return new Set(rules.map((r) => (r.k === "edge" ? r.edge.id : r.node.id)));
 }
 
+/** Where a run was before the clock ticked or a value was changed, to undo back to. */
+interface Past {
+  readonly state: Map<string, BV>;
+  readonly inputs: Map<string, BV>;
+  readonly cycle: number;
+  readonly steps: number;
+}
+
 export interface RunnerParts {
   readonly flat: Flat;
   readonly view: CircuitView;
@@ -34,6 +42,9 @@ export function circuitRunner(f: Frame, flat: Flat, view: CircuitView, canvas: C
   let inputs = new Map<string, BV>(ins.map((w) => [w.id, bv(w.w, 0n)]));
   let run = new CircuitRun(flat, state, inputs);
   let cycle = 0;
+  const past: Past[] = [];
+  /** Call before changing the state, the inputs or the cycle. */
+  const remember = () => past.push({ state, inputs, cycle, steps: run.applied.length });
   const cycleLabel = h("span", { class: "pg-counter" });
   const name = (id: string) => displayName(flat, id);
 
@@ -92,13 +103,18 @@ export function circuitRunner(f: Frame, flat: Flat, view: CircuitView, canvas: C
     finish([]);
   };
   const back = () => {
-    const n = run.applied.length;
-    if (n === 0) return;
+    let n = run.applied.length - 1;
+    if (n < 0) {
+      const p = past.pop();
+      if (!p) return;
+      ({ state, inputs, cycle } = p);
+      n = p.steps;
+    }
     run = new CircuitRun(flat, state, inputs);
-    for (let i = 0; i < n - 1; i++) run.step();
+    for (let i = 0; i < n; i++) run.step();
     const last = run.applied[run.applied.length - 1];
-    refresh(last ? [last] : []);
     f.setStatus(last ? describeRule(last, run.pins, name) + "." : "Back at the start of the cycle.");
+    finish(last ? [last] : []);
   };
   const nextCycle = () => {
     run.run();
@@ -108,12 +124,14 @@ export function circuitRunner(f: Frame, flat: Flat, view: CircuitView, canvas: C
       f.setStatus("Some register's input pin is still ⊥, so its next value isn't known: the clock can't tick yet.", "warn");
       return;
     }
+    remember();
     state = next;
     cycle++;
     restart();
     f.setStatus(`The clock ticked: each register took the value on its input pin. This is cycle ${cycle}.`);
   };
   const randomState = () => {
+    remember();
     state = new Map(regs.map((r) => [r.id, randomBV(r.w)]));
     cycle = 0;
     restart();
@@ -125,7 +143,7 @@ export function circuitRunner(f: Frame, flat: Flat, view: CircuitView, canvas: C
       button("step", "Apply one rule", stepOne, "pg-primary"),
       button("wave", "Apply every rule that applies now", wave),
       button("to the end", "Apply rules until none applies", toEnd),
-      button("undo step", "Take back the last rule", back),
+      button("undo step", "Take back the last rule, clock tick or change of a value", back),
     ),
     group(
       button("next cycle", "Run to the end of this cycle, then clock the registers", nextCycle),
@@ -147,6 +165,7 @@ export function circuitRunner(f: Frame, flat: Flat, view: CircuitView, canvas: C
     popover(f.root, { x: ev.clientX, y: ev.clientY }, [{ label: `${name(target.id)} (${target.w} bit${target.w === 1 ? "" : "s"})`, value: cur ? cur.value.toString() : "0" }], ([text]) => {
       const v = parseValue(text ?? "", target.w);
       if (typeof v === "string") return v;
+      remember();
       if (reg) state = new Map(state).set(target.id, v);
       else inputs = new Map(inputs).set(target.id, v);
       restart();

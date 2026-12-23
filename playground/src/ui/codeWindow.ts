@@ -50,46 +50,69 @@ function describe(e: Event): string {
   }
 }
 
-/** The pins of the circuit that the table's knowledge determines. */
-function circuitPins(flat: Flat, run: CodeRun): Map<string, BV> {
-  // Named wires take the table's values (both pins); registers show the state
-  // and any noted next value. Connections and boxes then fill in from those,
-  // but a wire's output pin is only ever the table's: a value waiting at a
-  // wire's input pin is a right-hand side the code could evaluate now.
+/** What the circuit shows of the table's knowledge. */
+interface Shown {
+  readonly pins: ReadonlyMap<string, BV>;
+  /** The nodes and connections that carry those values. */
+  readonly done: ReadonlySet<string>;
+}
+
+/**
+ * The part of the circuit the code has evaluated so far. A named wire has its
+ * value from the table. The boxes of a right-hand side get theirs when its
+ * statement is evaluated, all at once: until then the table knows nothing of
+ * them, even if their inputs are known.
+ */
+function circuitSoFar(flat: Flat, run: CodeRun): Shown {
   const pins = new Map<string, BV>();
+  const done = new Set<string>();
+  const byId = new Map(flat.nodes.map((n) => [n.id, n]));
+  const driver = new Map(flat.edges.map((e) => [pinKey(e.to), e]));
+  const local = (id: string): [string, string] => {
+    const i = id.lastIndexOf("/") + 1;
+    return [id.slice(0, i), id.slice(i)];
+  };
   for (const n of flat.nodes) {
-    const path = n.id.slice(0, n.id.lastIndexOf("/") + 1);
-    if (n.kind === "wire") {
-      const v = run.table.get(key(path, n.name));
-      if (v) {
-        pins.set(`${n.id}.i`, v);
-        pins.set(`${n.id}.o`, v);
-      }
-    } else if (n.kind === "reg") {
-      const name = n.id.slice(n.id.lastIndexOf(":") + 1);
-      const v = run.state.get(key(path, name));
-      if (v) pins.set(`${n.id}.q`, v);
-    }
+    const [path, id] = local(n.id);
+    if (n.kind === "const") pins.set(`${n.id}.o`, n.v);
+    const v = n.kind === "wire" ? run.table.get(key(path, n.name)) : n.kind === "reg" ? run.state.get(key(path, id.slice(id.indexOf(":") + 1))) : undefined;
+    if (!v) continue;
+    pins.set(`${n.id}.${n.kind === "reg" ? "q" : "o"}`, v);
+    if (n.kind === "wire") pins.set(`${n.id}.i`, v);
+    done.add(n.id);
   }
-  for (let changed = true; changed; ) {
-    changed = false;
-    for (const e of flat.edges) {
-      const v = pins.get(pinKey(e.from));
-      const t = pinKey(e.to);
-      if (v && !pins.has(t)) {
-        pins.set(t, v);
-        changed = true;
+  // The boxes an evaluated right-hand side went through, from its end back to the wires it reads.
+  const evaluated = (pin: string): void => {
+    const e = driver.get(pin);
+    if (!e) return;
+    const from = byId.get(e.from.node)!;
+    const out = pinKey(e.from);
+    if (from.kind === "op" && !pins.has(out)) {
+      for (const p of inputPins(from)) evaluated(`${from.id}.${p.pin}`);
+      if (inputPins(from).every((p) => pins.has(`${from.id}.${p.pin}`))) {
+        pins.set(out, compute(from, pins));
+        done.add(from.id);
       }
     }
-    for (const n of flat.nodes) {
-      if ((n.kind !== "op" && n.kind !== "const") || pins.has(`${n.id}.o`)) continue;
-      if (inputPins(n).every((p) => pins.has(`${n.id}.${p.pin}`))) {
-        pins.set(`${n.id}.o`, compute(n, pins));
-        changed = true;
-      }
-    }
+    const v = pins.get(out);
+    if (!v || byId.get(e.to.node)!.kind === "wire") return;
+    pins.set(pin, v);
+    done.add(e.id);
+  };
+  for (const n of flat.nodes) {
+    const [path, id] = local(n.id);
+    if (n.kind === "wire" && done.has(n.id)) evaluated(`${n.id}.i`);
+    if (n.kind === "reg" && run.pending.has(key(path, id.slice(id.indexOf(":") + 1)))) evaluated(`${n.id}.d`);
   }
-  return pins;
+  return { pins, done };
+}
+
+/** Where a run was before the clock ticked or a value was changed, to undo back to. */
+interface Past {
+  readonly state: Map<string, BV>;
+  readonly inputs: Map<string, BV>;
+  readonly cycle: number;
+  readonly steps: number;
 }
 
 interface Row {
@@ -100,21 +123,22 @@ interface Row {
   input: boolean;
 }
 
-function rows(d: Design): { path: string; title: string; rows: Row[] }[] {
-  const out: { path: string; title: string; rows: Row[] }[] = [];
+/** The table's rows, one group for each instance. */
+function rows(d: Design): Row[][] {
+  const out: Row[][] = [];
   const regs = registerKeys(d);
   const ins = inputKeys(d);
-  const visit = (m: TModule, path: string, title: string) => {
+  const visit = (m: TModule, path: string) => {
     const rs: Row[] = [];
     for (const s of m.signals.values()) {
       if (s.clock) continue;
       const k = key(path, s.name);
       rs.push({ key: k, name: s.name, w: s.w, reg: regs.has(k), input: path === "" && ins.has(s.name) });
     }
-    out.push({ path, title, rows: rs });
-    for (const s of m.stmts) if (s.k === "inst") visit(d.modules.get(s.module)!, `${path}${s.name.name}/`, `${title} › ${s.name.name}`);
+    out.push(rs);
+    for (const s of m.stmts) if (s.k === "inst") visit(d.modules.get(s.module)!, `${path}${s.name.name}/`);
   };
-  visit(d.modules.get(d.root)!, "", d.root);
+  visit(d.modules.get(d.root)!, "");
   return out;
 }
 
@@ -135,6 +159,9 @@ export function codeWindow(src: string, opts: WindowOptions = {}): Frame {
   let inputs = new Map<string, BV>([...ins].map(([k, w]) => [k, bv(w, 0n)]));
   let run = new CodeRun(design, state, inputs);
   let cycle = 0;
+  const past: Past[] = [];
+  /** Call before changing the state, the inputs or the cycle. */
+  const remember = () => past.push({ state, inputs, cycle, steps: run.events.length });
 
   const tableEl = h("div", { class: "pg-table-wrap" });
   const view = new CircuitView(layout(c.construction.lib, { open: true }), { values: true });
@@ -145,20 +172,22 @@ export function codeWindow(src: string, opts: WindowOptions = {}): Frame {
   f.body.append(h("div", { class: "pg-split" }, code.el, h("div", { class: "pg-side" }, envEl, tableEl)), canvas.el);
 
   const groups = rows(design);
-  const refresh = (fresh: ReadonlySet<string> = new Set()) => {
+  let shown: Shown = { pins: new Map(), done: new Set() };
+  /** Shows where the run is; what the circuit has that `before` didn't is marked as new. */
+  const refresh = (fresh: ReadonlySet<string> = new Set(), before: Shown | null = null) => {
     // The table.
     const table = h("table", { class: "pg-table" });
     table.append(h("thead", {}, h("tr", {}, h("th", {}, "name"), h("th", {}, "value"), h("th", {}, "next"))));
     for (const g of groups) {
       const body = h("tbody", {});
-      body.append(h("tr", { class: "pg-env" }, h("th", { colspan: "3" }, g.title)));
-      for (const r of g.rows) {
+      for (const r of g) {
         const v = run.table.get(r.key);
         const val = h("td", { class: v ? "pg-known" : "pg-unknown" }, show(v));
         if (fresh.has(r.key)) val.classList.add("pg-fresh");
         const next = h("td", { class: "pg-next" }, r.reg ? show(run.pending.get(r.key)) : "");
         if (r.reg && fresh.has(`next:${r.key}`)) next.classList.add("pg-fresh");
-        const nameCell = h("td", {}, r.name + (r.reg ? " (register)" : r.input ? " (input)" : ""));
+        const nameCell = h("td", { class: "pg-key" }, displayKey(r.key));
+        if (r.reg || r.input) nameCell.append(" ", h("span", { class: "pg-kind" }, r.reg ? "reg" : "input"));
         const tr = h("tr", {}, nameCell, val, next);
         if (r.reg || r.input) {
           tr.classList.add("pg-editable");
@@ -168,6 +197,7 @@ export function codeWindow(src: string, opts: WindowOptions = {}): Frame {
             popover(f.root, { x: ev.clientX, y: ev.clientY }, [{ label: `${displayKey(r.key)} (${r.w} bit${r.w === 1 ? "" : "s"})`, value: cur ? cur.value.toString() : "0" }], ([t]) => {
               const nv = parseValue(t ?? "", r.w);
               if (typeof nv === "string") return nv;
+              remember();
               if (r.reg) state = new Map(state).set(r.key, nv);
               else inputs = new Map(inputs).set(r.name, nv);
               restart();
@@ -186,16 +216,20 @@ export function codeWindow(src: string, opts: WindowOptions = {}): Frame {
     code.arrow(at);
     const last = run.events[run.events.length - 1];
     code.mark("pg-mark-current", last && last.k !== "iteration" ? [last.span] : []);
-    envEl.textContent = `Environment: ${[design.root, ...run.stack.slice(1).map((s) => s.path.split("/").slice(-2, -1)[0]!)].join(" › ")}   ·   iteration ${run.iteration}`;
+    // A line each, so that the table doesn't move as the environment changes.
+    envEl.replaceChildren(h("div", {}, `Iteration ${run.iteration}`), h("div", {}, `Environment: ${fr.path ? displayKey(fr.path).slice(0, -1) : "(empty)"}`));
     cycleLabel.textContent = `cycle ${cycle}`;
-    view.setValues(circuitPins(flat, run));
+    shown = circuitSoFar(flat, run);
+    const since = before ?? shown;
+    view.setValues(shown.pins, new Set([...shown.pins.keys()].filter((k) => !since.pins.has(k))));
+    view.progress(shown.done, new Set([...shown.done].filter((id) => !since.done.has(id))));
   };
   const restart = () => {
     run = new CodeRun(design, state, inputs);
     refresh();
     f.setStatus(`A new cycle: the table starts with ${ins.size ? "the inputs and " : ""}the registers. Step through the statements.`);
   };
-  const after = (e: Event | null) => {
+  const after = (e: Event | null, before: Shown | null = shown) => {
     if (!e) {
       f.setStatus("This cycle is done: the fixed point was reached.", "ok");
       return refresh();
@@ -205,7 +239,7 @@ export function codeWindow(src: string, opts: WindowOptions = {}): Frame {
     if (e.k === "nb" && e.result === "wrote") fresh.add(`next:${key(e.path, e.name)}`);
     if (e.k === "enter") for (const p of e.wrote) fresh.add(key(`${e.path}${e.instance}/`, p));
     if (e.k === "leave") for (const p of e.wrote) fresh.add(key(e.path, p));
-    refresh(fresh);
+    refresh(fresh, before);
     if (e.k === "iteration" && !e.learned) {
       const unknown = run.unknown();
       f.setStatus(
@@ -215,12 +249,19 @@ export function codeWindow(src: string, opts: WindowOptions = {}): Frame {
     } else f.setStatus(describe(e));
   };
   const back = () => {
-    const n = run.events.length;
-    if (n === 0) return;
+    let n = run.events.length - 1;
+    if (n < 0) {
+      const p = past.pop();
+      if (!p) return;
+      ({ state, inputs, cycle } = p);
+      n = p.steps;
+    }
     run = new CodeRun(design, state, inputs);
     for (let i = 0; i < n - 1; i++) run.step();
+    const before = circuitSoFar(flat, run);
+    if (n > 0) run.step();
     const last = run.events[run.events.length - 1];
-    if (last) after(last);
+    if (last) after(last, before);
     else restart();
   };
   const nextCycle = () => {
@@ -231,6 +272,7 @@ export function codeWindow(src: string, opts: WindowOptions = {}): Frame {
       f.setStatus("Some register's next value is still unknown, so the clock can't tick yet.", "warn");
       return;
     }
+    remember();
     state = next;
     cycle++;
     restart();
@@ -245,13 +287,14 @@ export function codeWindow(src: string, opts: WindowOptions = {}): Frame {
       }),
       button("to the end", "Iterate until nothing new is learned", () => {
         run.run();
-        after(run.events[run.events.length - 1] ?? null);
+        after(run.events[run.events.length - 1] ?? null, null);
       }),
-      button("undo step", "Take back the last step", back),
+      button("undo step", "Take back the last step, clock tick or change of a value", back),
     ),
     group(
       button("next cycle", "Run to the fixed point, then clock the registers", nextCycle),
       button("random state", "Give every register a random value", () => {
+        remember();
         state = new Map([...regs].map(([k, w]) => [k, randomBV(w)]));
         cycle = 0;
         restart();

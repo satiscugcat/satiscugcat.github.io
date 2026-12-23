@@ -218,7 +218,9 @@ label.pg-group-btns { color: #8a8a8a; }
 .pg-table { border-collapse: collapse; width: 100%; }
 .pg-table th, .pg-table td { padding: 0.1em 0.6em; text-align: left; font-weight: normal; }
 .pg-table thead th { color: #8a8a8a; border-bottom: 1px solid #444; }
-.pg-table .pg-env th { color: #82aaff; padding-top: 0.5em; }
+.pg-table tbody + tbody tr:first-child td { padding-top: 0.6em; }
+.pg-table .pg-key { white-space: nowrap; }
+.pg-table .pg-kind { color: #8a8a8a; }
 .pg-table .pg-known { color: #c3e88d; }
 .pg-table .pg-unknown { color: #676e95; }
 .pg-table .pg-next { color: #c3e88d; }
